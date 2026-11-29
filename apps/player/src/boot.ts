@@ -297,8 +297,10 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     if (!panel.open) return;
     panel.hide();
     keyboard.setSuspended(false);
-    // Start the game again from "everything released": nothing pressed in the menu goes on.
-    menuLocked = true;
+    // Start the game again from "everything released": nothing pressed in the menu goes on. A
+    // menu button still held now would come back as a press with the resync: ignore it until it
+    // is let go. One not held is not locked, so a press right after closing is not lost.
+    menuLocked = (heldNow() & MENU) !== 0;
     buffer.focusLost();
     if (gameMenu === null) gate.block(heldNow());
   };
@@ -334,7 +336,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     if (gameMenu === null) return;
     gameMenu = null;
     // Start the game again from "everything released", as after the settings.
-    menuLocked = true;
+    menuLocked = (heldNow() & MENU) !== 0;
     buffer.focusLost();
     gate.block(heldNow());
   };

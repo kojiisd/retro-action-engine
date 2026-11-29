@@ -186,10 +186,12 @@ interface EnemyDef {
   collider: Box;
   sprite: { atlas: string; animations: Record<string, AnimationDef> };
   behavior: BehaviorSpec;         // ADR-0005
-  drops?: Array<{ itemId: string; chance: number }>; // chance は 0..1。World.rng で判定
-  gravity: boolean;
+  drops?: Array<{ itemId: string; chance: number }>; // chance は 0..1。World.rng で判定（M3-4b。M3-4a では拒否）
+  fall?: { gravity: number; maxFallSpeed: number };  // px/tick。無ければ落ちない（ADR-0022。`gravity: boolean` から変えた）
 }
 ```
+
+`sprite.animations` には `idle` が要る（ほかは `setAnim` で切り替える）。M3-4a（ADR-0022）で動く Primitive は `idle`、`patrol`、`turnAtEdge`、`turnAtWall`、`chase`、`faceTarget`、`setAnim`、Condition は `always`、`playerWithin`、`playerBeyond`、`timer`、`onGround`、`touchingWall`、`hit`、`hpBelow`、`not`、`all`、`any`。ほかは M3-4b で、いまは読み込み時に拒否する。距離は体の中心どうしの横と縦の差の大きい方（px）。
 
 Primitive と Condition の一覧（エンジン同梱。追加時は本書と ADR-0005 を更新する）:
 
@@ -224,7 +226,7 @@ Primitive と Condition の一覧（エンジン同梱。追加時は本書と A
   "enemies": [
     {
       "id": "walker",
-      "hp": 2, "damage": 1, "gravity": true,
+      "hp": 2, "damage": 1, "fall": { "gravity": 0.2, "maxFallSpeed": 4 },
       "collider": { "x": -6, "y": -12, "w": 12, "h": 12 },
       "sprite": { "atlas": "enemies", "animations": { "walk": { "frames": [{ "frame": "walker/0", "ticks": 8 }, { "frame": "walker/1", "ticks": 8 }], "loop": true } } },
       "behavior": {
@@ -313,6 +315,11 @@ interface ItemDef {
     "water": { "damage": 1, "intervalTicks": 60, "byTag": [{ "anyTag": ["move:swim"], "intervalTicks": 300 }] }
   },
   "inventory": { "scope": "shared" },
+  "combat": {
+    "swordDamage": 1,
+    "player": { "invulnTicks": 60, "stunTicks": 12, "knockback": { "x": 1.5, "y": 2.5 } },
+    "enemy": { "invulnTicks": 12, "stunTicks": 12, "knockback": { "x": 1.5, "y": 1.0 } }
+  },
   "gating": { "subject": "active" },
   "save": { "slots": 3, "autosave": { "onRoomTransition": true } },
   "respawn": { "enemies": "onEnter" },
@@ -320,6 +327,8 @@ interface ItemDef {
   "physics": { "entityPush": false }
 }
 ```
+
+`combat`（M3-4、ADR-0022）は剣のダメージと、当たったときの無敵、操作できない時間、はじかれる速さ（px/tick）。敵を置くパックは `combat` と `hp` が要る。
 
 `inventory.scope` は M3-3 では `shared` だけを読む（`perCharacter` は M3-5）。`gating.subject`（無ければ `active`）は、仕掛けと出口の能力タグの条件を、操作中のキャラクター（`active`）か倒れていないメンバーのだれか（`anyInParty`）の有効なタグで判定する。有効なタグはキャラクターのタグと、持っているアイテムの `grants`（ADR-0021）。
 

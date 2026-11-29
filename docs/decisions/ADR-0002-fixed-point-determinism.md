@@ -93,6 +93,7 @@
 | --- | --- |
 | 2026-11-23（M3-2b） | `controller` の `attackUntilTick` の後に `climbing`（真偽値）を追加した（ADR-0019） |
 | 2026-11-23（M3-2c） | `controller` の `climbing` の後に `attackPressedTick`（int32）を追加した（ADR-0017 の改訂） |
+| 2026-11-29（M3-4a） | `visited` の後に敵（id の順に、種類、状態、状態に入った tick、HP、向き、無敵とはじかれの終わり、最後に当たった振り、前の tick に当たったか、アニメーション）。`controller` の最後に `hurtUntilTick` と `invulnUntilTick`（ADR-0022） |
 | 2026-11-28（M3-6b） | `zonesInside` の後に `visited`（部屋の id の順に id、行ったマスの個数と番号。ADR-0020 の改訂） |
 | 2026-11-25（M3-3） | `flags` の後に `inventory`（id の順に id と個数）と、いる部屋のゾーンの中にいるかどうかの列を追加した（ADR-0021） |
 | 2026-11-23（M3-2） | `roomId` の後に `camera`（`x`、`y`、`screenX`、`screenY`、画面切替の演出の `fromX`、`fromY`、`toX`、`toY`、`tick`、`ticks`。すべて int32）を追加した（ADR-0009 の改訂履歴） |

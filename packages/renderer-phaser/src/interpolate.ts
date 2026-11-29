@@ -13,6 +13,8 @@ export interface DrawSprite {
   readonly flipX: boolean;
   readonly depth: number;
   readonly visible: boolean;
+  /** Drawn all white (a hit enemy, ADR-0022). */
+  readonly flash: boolean;
 }
 
 /**
@@ -40,6 +42,7 @@ export function interpolateSprites(
       flipX: sprite.flipX,
       depth: sprite.depth,
       visible: sprite.visible,
+      flash: sprite.flash === true,
     };
   });
 }

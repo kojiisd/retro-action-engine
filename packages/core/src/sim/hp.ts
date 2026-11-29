@@ -5,6 +5,7 @@ import type { TileClass } from '../runtime/tile';
 import { newControllerState, type World } from '../world/world';
 import { cancelAttack } from './attack';
 import { bodyContext } from './blocking';
+import { placeEnemies } from './enemies';
 import { activeTags } from './items';
 import { activeCharacter, applyCharacter, isAlive, nextAlive } from './party';
 
@@ -141,6 +142,8 @@ export function hpStep(world: World, runtime: PackRuntime, gridOf: GridOf): bool
   s.y[slot] = party.spawnY;
   world.controller = newControllerState(world.controller.feelProfileId);
   world.animation = { name: '', frame: 0, ticks: 0 };
+  // The room's enemies come back too, as on any entry (ADR-0022).
+  placeEnemies(world, runtime, world.roomId);
   settleBody(world, runtime, gridOf);
   return true;
 }

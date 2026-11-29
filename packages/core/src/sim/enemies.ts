@@ -1,0 +1,332 @@
+import { type CollisionContext, type CollisionGrid, solidAt } from '../collision/grid';
+import { CONTACT_GROUNDED, CONTACT_WALL, moveBody } from '../collision/move';
+import { toPxFloor } from '../fx/fx';
+import type {
+  BehaviorAction,
+  BehaviorCondition,
+  EnemyDef,
+  HurtRules,
+  PackRuntime,
+} from '../runtime/pack';
+import { type EnemyState, NEVER, type World } from '../world/world';
+import { closedCells } from './blocking';
+import { isActive } from './camera';
+import { bodyRect } from './gimmicks';
+import { attackHitbox, type FxRect } from './hitbox';
+
+/**
+ * Enemies (ADR-0022): placed again on entering a room, a state machine each (ADR-0005), moved
+ * like the body, hit by the sword, and hurting the body on touch. Walked in ascending id order.
+ */
+
+const NO_TAGS: ReadonlySet<string> = new Set();
+
+const overlaps = (a: FxRect, b: FxRect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+export function defOf(runtime: PackRuntime, e: EnemyState): EnemyDef {
+  const def = runtime.enemies?.[e.enemyId];
+  if (def === undefined) throw new RangeError(`enemy "${e.enemyId}" is not defined`);
+  return def;
+}
+
+/** An enemy's box, Fx. */
+export function enemyRect(world: World, id: number): FxRect {
+  const s = world.entities;
+  const slot = s.slotOf(id);
+  return {
+    x: (s.x[slot] as number) + (s.colOx[slot] as number),
+    y: (s.y[slot] as number) + (s.colOy[slot] as number),
+    w: s.colW[slot] as number,
+    h: s.colH[slot] as number,
+  };
+}
+
+const centerX = (r: FxRect) => r.x + (r.w >> 1);
+const centerY = (r: FxRect) => r.y + (r.h >> 1);
+
+export function pxRect(r: FxRect) {
+  const x = toPxFloor(r.x);
+  const y = toPxFloor(r.y);
+  return { x, y, w: toPxFloor(r.x + r.w - 1) - x + 1, h: toPxFloor(r.y + r.h - 1) - y + 1 };
+}
+
+/**
+ * Removes the enemies of the room left and places the room's (ADR-0022): on every room entry,
+ * so enemies beaten come back. The party entity stays.
+ */
+export function placeEnemies(world: World, runtime: PackRuntime, roomId: string): void {
+  for (const e of world.enemies) world.entities.destroy(e.id);
+  world.entities.compact();
+  world.enemies = [];
+  for (const p of runtime.rooms[roomId]?.enemies ?? []) {
+    const def = runtime.enemies?.[p.enemyId];
+    if (def === undefined) throw new RangeError(`enemy "${p.enemyId}" is not defined`);
+    const id = world.entities.create({ x: p.x, y: p.y, collider: def.collider });
+    world.enemies.push({
+      id,
+      enemyId: def.id,
+      state: def.behavior.initial,
+      stateSince: world.tick,
+      hp: def.hp,
+      facing: p.facing < 0 ? -1 : 1,
+      invulnUntilTick: NEVER,
+      stunUntilTick: NEVER,
+      lastSwing: NEVER,
+      hitTick: NEVER,
+      anim: { name: 'idle', frame: 0, ticks: 0 },
+    });
+  }
+}
+
+/** The party body's center relative to an enemy's: [dx, dy], px. */
+function toPlayer(world: World, e: EnemyState): [number, number] {
+  const body = bodyRect(world);
+  const own = enemyRect(world, e.id);
+  return [
+    toPxFloor(centerX(body)) - toPxFloor(centerX(own)),
+    toPxFloor(centerY(body)) - toPxFloor(centerY(own)),
+  ];
+}
+
+/** Chebyshev distance to the party body, px (no square roots, ADR-0022). */
+function distance(world: World, e: EnemyState): number {
+  const [dx, dy] = toPlayer(world, e);
+  return Math.max(Math.abs(dx), Math.abs(dy));
+}
+
+function holds(world: World, runtime: PackRuntime, e: EnemyState, c: BehaviorCondition): boolean {
+  const s = world.entities;
+  const contact = s.contact[s.slotOf(e.id)] as number;
+  switch (c.type) {
+    case 'always':
+      return true;
+    case 'playerWithin':
+      return distance(world, e) <= c.px;
+    case 'playerBeyond':
+      return distance(world, e) > c.px;
+    case 'timer':
+      return world.tick - e.stateSince >= c.ticks;
+    case 'onGround':
+      return (contact & CONTACT_GROUNDED) !== 0;
+    case 'touchingWall':
+      return (contact & CONTACT_WALL) !== 0;
+    case 'hit':
+      return e.hitTick === world.tick - 1;
+    case 'hpBelow':
+      return e.hp * 1000 < c.permille * defOf(runtime, e).hp;
+    case 'not':
+      return !holds(world, runtime, e, c.condition);
+    case 'all':
+      return c.conditions.every((x) => holds(world, runtime, e, x));
+    case 'any':
+      return c.conditions.some((x) => holds(world, runtime, e, x));
+  }
+}
+
+/** Whether the floor goes on one pixel ahead of the leading edge, under the feet. */
+function floorAhead(
+  grid: CollisionGrid,
+  world: World,
+  e: EnemyState,
+  context: CollisionContext,
+): boolean {
+  const r = enemyRect(world, e.id);
+  const T = grid.tileSize;
+  const aheadPx = e.facing > 0 ? toPxFloor(r.x + r.w - 1) + 1 : toPxFloor(r.x) - 1;
+  const feetPx = toPxFloor(r.y + r.h);
+  const kind = solidAt(grid, Math.floor(aheadPx / T), Math.floor(feetPx / T), context);
+  return kind === 'full' || kind === 'oneway';
+}
+
+function act(
+  world: World,
+  e: EnemyState,
+  a: BehaviorAction,
+  grid: CollisionGrid,
+  context: CollisionContext,
+): void {
+  const s = world.entities;
+  const slot = s.slotOf(e.id);
+  const turn = () => {
+    e.facing = -e.facing;
+    s.vx[slot] = -(s.vx[slot] as number);
+  };
+  switch (a.type) {
+    case 'idle':
+      s.vx[slot] = 0;
+      return;
+    case 'patrol':
+      s.vx[slot] = e.facing * a.speed;
+      return;
+    case 'turnAtWall':
+      if (((s.contact[slot] as number) & CONTACT_WALL) !== 0) turn();
+      return;
+    case 'turnAtEdge':
+      if (
+        ((s.contact[slot] as number) & CONTACT_GROUNDED) !== 0 &&
+        !floorAhead(grid, world, e, context)
+      ) {
+        turn();
+      }
+      return;
+    case 'chase': {
+      const [dx] = toPlayer(world, e);
+      if (distance(world, e) > a.range) {
+        s.vx[slot] = 0;
+        return;
+      }
+      if (dx !== 0) e.facing = dx < 0 ? -1 : 1;
+      s.vx[slot] = dx === 0 ? 0 : e.facing * a.speed;
+      return;
+    }
+    case 'faceTarget': {
+      const [dx] = toPlayer(world, e);
+      if (dx !== 0) e.facing = dx < 0 ? -1 : 1;
+      return;
+    }
+    case 'setAnim':
+      if (e.anim.name !== a.name) e.anim = { name: a.name, frame: 0, ticks: 0 };
+      return;
+  }
+}
+
+/** The collision context of enemies: no ability tags, closed gimmicks are walls. */
+function enemyContext(world: World, runtime: PackRuntime): CollisionContext {
+  const blocked = closedCells(world, runtime);
+  return { abilityTags: NO_TAGS, ...(blocked === undefined ? {} : { blocked }) };
+}
+
+/** Whether an enemy is near enough the view to move (ADR-0009, ADR-0022). */
+function active(world: World, runtime: PackRuntime, e: EnemyState): boolean {
+  return isActive(world, runtime, pxRect(enemyRect(world, e.id)));
+}
+
+/**
+ * The `behavior` system (ADR-0022): for each active enemy not knocked back, the first transition
+ * that holds, then the state's actions; then its fall.
+ */
+export function behaviorStep(world: World, runtime: PackRuntime, grid: CollisionGrid): void {
+  if (world.enemies.length === 0) return;
+  const context = enemyContext(world, runtime);
+  const t = world.tick;
+  for (const e of world.enemies) {
+    if (!active(world, runtime, e)) continue;
+    const def = defOf(runtime, e);
+    if (t >= e.stunUntilTick) {
+      const state = def.behavior.states[e.state];
+      const next = state?.transitions.find((tr) => holds(world, runtime, e, tr.when));
+      if (next !== undefined) {
+        e.state = next.to;
+        e.stateSince = t;
+      }
+      for (const a of def.behavior.states[e.state]?.actions ?? []) act(world, e, a, grid, context);
+    }
+    const s = world.entities;
+    const slot = s.slotOf(e.id);
+    s.vy[slot] =
+      def.fall === undefined
+        ? 0
+        : Math.min((s.vy[slot] as number) + def.fall.gravity, def.fall.maxFallSpeed);
+  }
+}
+
+/** Enemies in the `movement` system: the active ones move like the body. */
+export function moveEnemies(world: World, runtime: PackRuntime, grid: CollisionGrid): void {
+  if (world.enemies.length === 0) return;
+  const context = enemyContext(world, runtime);
+  const s = world.entities;
+  for (const e of world.enemies) {
+    if (!active(world, runtime, e)) continue;
+    const slot = s.slotOf(e.id);
+    const body = {
+      x: s.x[slot] as number,
+      y: s.y[slot] as number,
+      vx: s.vx[slot] as number,
+      vy: s.vy[slot] as number,
+      w: s.colW[slot] as number,
+      h: s.colH[slot] as number,
+      ox: s.colOx[slot] as number,
+      oy: s.colOy[slot] as number,
+    };
+    s.contact[slot] = moveBody(grid, body, context);
+    s.x[slot] = body.x;
+    s.y[slot] = body.y;
+    s.vx[slot] = body.vx;
+    s.vy[slot] = body.vy;
+  }
+}
+
+/** Knocks a body back: `dir` away from what hit it, and up when it can fall. */
+function knock(world: World, id: number, dir: number, rules: HurtRules, up: boolean): void {
+  const s = world.entities;
+  const slot = s.slotOf(id);
+  s.vx[slot] = dir * rules.knockback.x;
+  if (up) s.vy[slot] = -rules.knockback.y;
+}
+
+/**
+ * Hits in the `interaction` system (ADR-0022), after the gimmicks and before HP: the sword on
+ * enemies (once per swing each), then enemies on the body (the lowest id touching it).
+ */
+export function combatStep(world: World, runtime: PackRuntime): void {
+  const rules = runtime.rules.combat;
+  if (rules === undefined || world.enemies.length === 0 || world.party.members.length === 0) return;
+  const t = world.tick;
+  const c = world.controller;
+  const body = bodyRect(world);
+
+  // ---- The sword on enemies ----
+  const sword = attackHitbox(world, runtime);
+  if (sword !== undefined) {
+    for (const e of [...world.enemies]) {
+      if (t < e.invulnUntilTick || e.lastSwing === c.attackUntilTick) continue;
+      const r = enemyRect(world, e.id);
+      if (!overlaps(sword, r)) continue;
+      e.hp -= rules.swordDamage;
+      e.lastSwing = c.attackUntilTick;
+      e.hitTick = t;
+      e.invulnUntilTick = t + rules.enemy.invulnTicks;
+      e.stunUntilTick = t + rules.enemy.stunTicks;
+      const away = centerX(r) - centerX(body);
+      const dir = away === 0 ? c.facing : away < 0 ? -1 : 1;
+      knock(world, e.id, dir, rules.enemy, defOf(runtime, e).fall !== undefined);
+      if (e.hp <= 0) {
+        world.entities.destroy(e.id);
+        world.enemies = world.enemies.filter((x) => x.id !== e.id);
+      }
+    }
+  }
+
+  // ---- Enemies on the body ----
+  if (t < c.invulnUntilTick) return;
+  const toucher = world.enemies.find((e) => overlaps(body, enemyRect(world, e.id)));
+  if (toucher === undefined) return;
+  const party = world.party;
+  if (party.hp.length > 0) {
+    const i = party.activeIndex;
+    party.hp[i] = Math.max(0, (party.hp[i] as number) - defOf(runtime, toucher).damage);
+  }
+  c.invulnUntilTick = t + rules.player.invulnTicks;
+  c.hurtUntilTick = t + rules.player.stunTicks;
+  c.climbing = false;
+  const away = centerX(body) - centerX(enemyRect(world, toucher.id));
+  const dir = away === 0 ? -toucher.facing : away < 0 ? -1 : 1;
+  knock(world, world.party.entityId, dir, rules.player, true);
+}
+
+/** Enemy animations in the `timers` system: the current one advances by one tick. */
+export function enemyAnimationStep(world: World, runtime: PackRuntime): void {
+  for (const e of world.enemies) {
+    const def = defOf(runtime, e);
+    const anim = def.sprite.animations[e.anim.name] ?? def.sprite.animations.idle;
+    if (anim === undefined || anim.frames.length === 0) continue;
+    e.anim.ticks++;
+    const frame = anim.frames[e.anim.frame] ?? anim.frames[0];
+    if (frame !== undefined && e.anim.ticks >= frame.ticks) {
+      e.anim.ticks = 0;
+      const next = e.anim.frame + 1;
+      e.anim.frame = next < anim.frames.length ? next : anim.loop ? 0 : anim.frames.length - 1;
+    }
+  }
+}

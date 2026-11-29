@@ -8,6 +8,7 @@ import { animationStep, attackTicks } from './anim';
 import { bodyContext } from './blocking';
 import { cameraHoldsSimulation, cameraStep, flipProgress } from './camera';
 import { controllerStep } from './controller';
+import { behaviorStep, combatStep, enemyAnimationStep, moveEnemies } from './enemies';
 import { eventStep } from './events';
 import { enterRoom, exitStep, type TransitionView, transitionStep, transitionView } from './exits';
 import { gimmickStep, type Notice } from './gimmicks';
@@ -150,9 +151,14 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   const swing = attackTicks(activeCharacter(world, runtime));
   // A character on a ladder is driven by the ladder, not by the controller (ADR-0019).
   const grid = roomGrid(runtime, world.roomId);
-  if (!climbStep(world, intent, feel, grid, runtime.tileSize, swing)) {
+  // Knocked back by an enemy (ADR-0022): no ladder to hold on to until it is over.
+  const hurt = world.tick < world.controller.hurtUntilTick;
+  if (hurt || !climbStep(world, intent, feel, grid, runtime.tileSize, swing)) {
     controllerStep(world, intent, feel, swing);
   }
+
+  // behavior: the enemies' state machines (ADR-0022).
+  behaviorStep(world, runtime, grid);
 
   // movement: only the party entity exists as of M1-3.
   const s = world.entities;
@@ -179,12 +185,15 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   s.vx[slot] = body.vx;
   s.vy[slot] = body.vy;
 
+  moveEnemies(world, runtime, grid);
+
   climbAfterMove(world, runtime, grid);
 
   // interaction: gimmicks (ADR-0021), HP-draining tiles and a character whose HP reached 0
   // (ADR-0016); then the exits, unless the character was just put back (ADR-0018).
   const notices: Notice[] = [];
   gimmickStep(world, runtime, notices);
+  combatStep(world, runtime);
   const placed = hpStep(world, runtime, roomGrid);
   const entered = !placed && exitStep(world, runtime, roomGrid, intent);
 
@@ -203,6 +212,7 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   }
   const active = activeCharacter(world, runtime);
   animationStep(world, active);
+  enemyAnimationStep(world, runtime);
 
   world.tick++;
   return output(world, runtime, teleported || placed || entered, notices);

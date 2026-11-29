@@ -54,7 +54,9 @@ export function controllerStep(
       c.landingLagUntilTick = t + feel.landingLagTicks;
     }
   }
-  const locked = t < c.landingLagUntilTick;
+  // Knocked back by an enemy (ADR-0022): no control, and the knockback keeps its speed.
+  const hurt = t < c.hurtUntilTick;
+  const locked = t < c.landingLagUntilTick || hurt;
 
   // ---- Attack (ADR-0017): a press (or a remembered one, M3-2c) starts one when none is running ----
   const attacking = attackStep(
@@ -76,7 +78,9 @@ export function controllerStep(
   // ---- Horizontal ----
   let vx = s.vx[slot] as number;
   const target = moveDir * feel.runSpeed;
-  if (rooted) {
+  if (hurt) {
+    // The knockback carries the body; gravity still applies below.
+  } else if (rooted) {
     vx = 0;
   } else if (grounded) {
     if (moveDir === 0) {

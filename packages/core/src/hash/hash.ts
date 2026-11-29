@@ -115,7 +115,10 @@ export function hashWorld(world: World): WorldHash {
     // ADR-0019 (M3-2b).
     .bool(c.climbing)
     // ADR-0017 revision (M3-2c).
-    .int32(c.attackPressedTick);
+    .int32(c.attackPressedTick)
+    // ADR-0022 (M3-4a).
+    .int32(c.hurtUntilTick)
+    .int32(c.invulnUntilTick);
 
   const a = world.animation;
   h.string(a.name).int32(a.frame).int32(a.ticks);
@@ -163,6 +166,23 @@ export function hashWorld(world: World): WorldHash {
     const cells = world.visited[id] as number[];
     h.string(id).int32(cells.length);
     for (const cell of cells) h.int32(cell);
+  }
+  // ADR-0022 (M3-4a): the enemies, by id.
+  h.int32(world.enemies.length);
+  for (const e of world.enemies) {
+    h.int32(e.id)
+      .string(e.enemyId)
+      .string(e.state)
+      .int32(e.stateSince)
+      .int32(e.hp)
+      .int32(e.facing)
+      .int32(e.invulnUntilTick)
+      .int32(e.stunUntilTick)
+      .int32(e.lastSwing)
+      .int32(e.hitTick)
+      .string(e.anim.name)
+      .int32(e.anim.frame)
+      .int32(e.anim.ticks);
   }
 
   const store = world.entities;

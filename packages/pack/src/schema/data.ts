@@ -101,9 +101,51 @@ export const rulesSchema = z.looseObject({
   // ADR-0021. `perCharacter` comes with M3-5 (the loader says so).
   inventory: z.object({ scope: z.enum(['shared', 'perCharacter']) }).optional(),
   gating: z.object({ subject: z.enum(['active', 'anyInParty']) }).optional(),
+  combat: z.lazy(() => combatSchema).optional(),
 });
 
 const spriteRef = z.object({ atlas: name, frame: name });
+
+const hurtSchema = z.object({
+  invulnTicks: ticks,
+  stunTicks: ticks,
+  knockback: z.object({ x: px.nonnegative(), y: px.nonnegative() }),
+});
+
+/** `rules.combat` (ADR-0022). */
+export const combatSchema = z.object({
+  swordDamage: z.int().positive(),
+  player: hurtSchema,
+  enemy: hurtSchema,
+});
+
+/**
+ * `enemies.json` (docs/pack-spec.md 4.2, ADR-0022). Behavior steps are checked by the loader,
+ * which knows which ones work yet.
+ */
+export const enemiesSchema = z.object({
+  enemies: z.array(
+    z.object({
+      id: z.string().regex(/^[a-z0-9-]+$/, 'use lowercase letters, digits and "-"'),
+      hp: z.int().positive(),
+      damage: z.int().nonnegative(),
+      collider: z.object({ w: px.positive(), h: px.positive(), ox: px, oy: px }),
+      sprite: z.object({ atlas: name, animations: z.record(name, animationSchema) }),
+      behavior: z.object({
+        initial: name,
+        states: z.record(
+          name,
+          z.object({
+            actions: z.array(z.looseObject({ type: name })),
+            transitions: z.array(z.object({ when: z.looseObject({ type: name }), to: name })),
+          }),
+        ),
+      }),
+      fall: z.object({ gravity: px.positive(), maxFallSpeed: px.positive() }).optional(),
+      drops: z.unknown().optional(),
+    }),
+  ),
+});
 
 /** `items.json` (docs/pack-spec.md 4.3, ADR-0021). `effect` is refused by the loader (later). */
 export const itemsSchema = z.object({

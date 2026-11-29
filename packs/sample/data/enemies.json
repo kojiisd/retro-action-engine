@@ -1,0 +1,89 @@
+{
+  "enemies": [
+    {
+      "id": "beetle",
+      "hp": 2,
+      "damage": 20,
+      "collider": {
+        "w": 12,
+        "h": 14,
+        "ox": -6,
+        "oy": -14
+      },
+      "sprite": {
+        "atlas": "enemies",
+        "animations": {
+          "idle": {
+            "frames": [
+              {
+                "frame": "beetle/walk-0",
+                "ticks": 10
+              },
+              {
+                "frame": "beetle/walk-1",
+                "ticks": 10
+              }
+            ],
+            "loop": true
+          }
+        }
+      },
+      "fall": {
+        "gravity": 0.25,
+        "maxFallSpeed": 4
+      },
+      "behavior": {
+        "initial": "walk",
+        "states": {
+          "walk": {
+            "actions": [
+              {
+                "type": "patrol",
+                "speed": 0.4
+              },
+              {
+                "type": "turnAtEdge"
+              },
+              {
+                "type": "turnAtWall"
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "playerWithin",
+                  "px": 48
+                },
+                "to": "rush"
+              }
+            ]
+          },
+          "rush": {
+            "actions": [
+              {
+                "type": "chase",
+                "speed": 0.9,
+                "range": 80
+              },
+              {
+                "type": "turnAtEdge"
+              },
+              {
+                "type": "turnAtWall"
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "playerBeyond",
+                  "px": 80
+                },
+                "to": "walk"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

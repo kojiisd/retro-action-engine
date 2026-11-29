@@ -30,5 +30,24 @@
   },
   "gating": {
     "subject": "active"
+  },
+  "combat": {
+    "swordDamage": 1,
+    "player": {
+      "invulnTicks": 60,
+      "stunTicks": 12,
+      "knockback": {
+        "x": 1.5,
+        "y": 2.5
+      }
+    },
+    "enemy": {
+      "invulnTicks": 12,
+      "stunTicks": 12,
+      "knockback": {
+        "x": 1.5,
+        "y": 1.0
+      }
+    }
   }
 }

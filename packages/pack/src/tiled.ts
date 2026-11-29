@@ -1,4 +1,5 @@
 import type {
+  EnemyPlacement,
   EventZone,
   ExitDef,
   RenderLayerData,
@@ -23,6 +24,8 @@ const EXIT_KINDS = ['edge', 'door', 'warp'] as const;
 
 /** Where each imported exit is in its map file, for the loader's messages. */
 export const exitSource = new WeakMap<ExitDef, ReadonlyArray<string | number>>();
+/** Where each imported enemy is in its map file, for the loader's messages. */
+export const enemySource = new WeakMap<EnemyPlacement, ReadonlyArray<string | number>>();
 /** Where each imported event zone is in its map file, for the loader's messages. */
 export const zoneSource = new WeakMap<EventZone, ReadonlyArray<string | number>>();
 
@@ -152,6 +155,7 @@ export function importRoom(
   const spawns: Record<string, { x: number; y: number }> = {};
   const exits: ExitDef[] = [];
   const gimmicks: GimmickObject[] = [];
+  const enemies: EnemyPlacement[] = [];
   const zones: EventZone[] = [];
   const metaCache = new Map<string, TileMeta>();
   let mainSeen = false;
@@ -236,6 +240,25 @@ export function importRoom(
               props: rest,
               where: at,
             });
+          }
+        } else if (cls === 'enemy') {
+          // ADR-0022: at the bottom center of its rectangle, like a spawn.
+          const at = [...where, 'objects', oi];
+          const enemyId = propertyOf(obj.properties, 'enemyId');
+          const facing = propertyOf(obj.properties, 'facing') ?? 'left';
+          if (typeof enemyId !== 'string' || enemyId.trim() === '') {
+            issues.error(file, [...at, 'properties', 'enemyId'], 'enemyId is required');
+          } else if (facing !== 'left' && facing !== 'right') {
+            issues.error(file, [...at, 'properties', 'facing'], 'facing must be "left" or "right"');
+          } else {
+            const enemy: EnemyPlacement = {
+              enemyId: enemyId.trim(),
+              x: toFx(obj.x + (obj.width ?? 0) / 2),
+              y: toFx(obj.y + (obj.height ?? 0)),
+              facing: facing === 'left' ? -1 : 1,
+            };
+            enemies.push(enemy);
+            enemySource.set(enemy, at);
           }
         } else {
           issues.warn(
@@ -340,6 +363,7 @@ export function importRoom(
     renderLayers,
     exits,
     ...(zones.length === 0 ? {} : { zones }),
+    ...(enemies.length === 0 ? {} : { enemies }),
   };
   gimmickObjects.set(room, gimmicks);
   return room;

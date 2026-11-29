@@ -60,6 +60,8 @@ test.describe('landscape phone', () => {
     const dpad = await box(page, '.touch-dpad');
     const jump = await box(page, '.touch-button[data-action="jump"]');
     await expect(page.locator('.touch-button[data-action="switch"]')).toBeVisible();
+    // No keyboard line with the virtual pad.
+    await expect(page.locator('.controls-help')).toBeHidden();
     // Over the game screen (landscape).
     expect(dpad.y + dpad.height).toBeGreaterThan(canvas.y);
     expect(dpad.y).toBeLessThan(canvas.y + canvas.height);
@@ -138,5 +140,13 @@ test.describe('desktop', () => {
     await open(page);
     await expect(page.locator('body')).not.toHaveClass(/touch/);
     await expect(page.locator('.touch-pad')).toBeHidden();
+    // The controls line under the game screen (PC), below the canvas and inside the window.
+    const help = page.locator('.controls-help');
+    await expect(help).toBeVisible();
+    await expect(help).toContainText('Z Jump');
+    const canvas = await box(page, 'canvas');
+    const line = await box(page, '.controls-help');
+    expect(line.y).toBeGreaterThanOrEqual(canvas.y + canvas.height);
+    expect(line.y + line.height).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
   });
 });

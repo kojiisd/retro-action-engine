@@ -2,16 +2,22 @@
   "page": {
     "title": "Arcade",
     "heading": "Arcade",
-    "lead": "ブラウザで遊べるゲームの一覧です。"
+    "lead": "ブラウザで遊べるゲームの一覧です。",
+    "links": [
+      {
+        "label": "ソースコード（GitHub）",
+        "url": "https://github.com/kojiisd/retro-action-engine"
+      }
+    ]
   },
   "games": [
     {
       "slug": "2dsample",
       "app": "player",
       "title": "2D Sample",
-      "description": "サンプルパックで動く 2D アクションの試作です。キーボード、ゲームパッド、スマホのタッチ操作で、2 人のキャラクターを切り替えながら遊べます。",
+      "description": "ドット絵の 2D 探索アクション（開発中）。2 人のキャラクターを切り替えながら、つるはしで岩を壊し、スイッチで扉を開けて進みます。キーボード、ゲームパッド、スマホのタッチで遊べます。",
       "image": "images/2dsample.png",
-      "imageAlt": "石造りの部屋で、水の柱の手前に立つドット絵の冒険者"
+      "imageAlt": "地下の部屋で、壁のスイッチと格子の扉の前に立つドット絵の冒険者"
     }
   ]
 }

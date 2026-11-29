@@ -41,6 +41,15 @@ export interface UiStrings {
   readonly smoothingNone: string;
   readonly buildInfo: string;
   readonly otherPad: string;
+  /** The controls line under the game screen (PC). Public text: the owner confirms changes. */
+  readonly help: {
+    readonly move: string;
+    readonly climb: string;
+    readonly jump: string;
+    readonly attack: string;
+    readonly switch: string;
+    readonly menu: string;
+  };
   readonly actions: Readonly<Record<ActionId, string>>;
   readonly keys: Readonly<Record<string, string>>;
   readonly button: (n: string) => string;
@@ -88,6 +97,14 @@ const JA: UiStrings = {
   smoothingNone: 'なし（コマ送り）',
   buildInfo: 'ビルド情報',
   otherPad: 'ほかのパッド',
+  help: {
+    move: '移動',
+    climb: 'はしご・扉',
+    jump: 'ジャンプ',
+    attack: '剣',
+    switch: '交代',
+    menu: 'メニュー',
+  },
   actions: {
     left: '左',
     right: '右',
@@ -161,6 +178,14 @@ const EN: UiStrings = {
   smoothingNone: 'Off (frame by frame)',
   buildInfo: 'Build',
   otherPad: 'other pad',
+  help: {
+    move: 'Move',
+    climb: 'Ladders, doors',
+    jump: 'Jump',
+    attack: 'Sword',
+    switch: 'Switch',
+    menu: 'Menu',
+  },
   actions: {
     left: 'Left',
     right: 'Right',

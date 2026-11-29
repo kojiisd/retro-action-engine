@@ -22,8 +22,19 @@ export interface GameEntry {
   readonly imageAlt: string;
 }
 
+/** A link at the foot of the gallery, to a page outside the site (https only). */
+export interface PageLink {
+  readonly label: string;
+  readonly url: string;
+}
+
 export interface SiteConfig {
-  readonly page: { readonly title: string; readonly heading: string; readonly lead: string };
+  readonly page: {
+    readonly title: string;
+    readonly heading: string;
+    readonly lead: string;
+    readonly links: readonly PageLink[];
+  };
   readonly games: readonly GameEntry[];
 }
 
@@ -63,7 +74,29 @@ export function parseSiteConfig(raw: unknown): SiteConfig {
     title: text(pageRaw, 'title', 'page.title', problems),
     heading: text(pageRaw, 'heading', 'page.heading', problems),
     lead: text(pageRaw, 'lead', 'page.lead', problems),
+    links: [] as PageLink[],
   };
+  if (pageRaw.links !== undefined) {
+    if (!Array.isArray(pageRaw.links)) {
+      problems.push('page.links must be an array');
+    } else {
+      pageRaw.links.forEach((entry: unknown, index: number) => {
+        const path = `page.links[${index}]`;
+        const link = isRecord(entry) ? entry : {};
+        const label = text(link, 'label', `${path}.label`, problems);
+        const url = text(link, 'url', `${path}.url`, problems);
+        let ok = false;
+        try {
+          const parsed = new URL(url);
+          ok = parsed.protocol === 'https:' && parsed.username === '' && parsed.password === '';
+        } catch {
+          ok = false;
+        }
+        if (url && !ok) problems.push(`${path}.url "${url}" must be an https URL`);
+        if (label && ok) page.links.push({ label, url });
+      });
+    }
+  }
 
   const games: GameEntry[] = [];
   if (!Array.isArray(root.games) || root.games.length === 0) {

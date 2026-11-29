@@ -45,3 +45,15 @@ for (const card of data.cards) {
 
 main.append(heading, lead, list);
 document.body.append(main);
+
+if (data.page.links.length > 0) {
+  const footer = document.createElement('footer');
+  for (const entry of data.page.links) {
+    const link = document.createElement('a');
+    link.href = entry.url;
+    link.textContent = entry.label;
+    link.rel = 'noopener noreferrer';
+    footer.append(link);
+  }
+  document.body.append(footer);
+}

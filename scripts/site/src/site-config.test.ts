@@ -122,3 +122,36 @@ describe('planSiteBuild', () => {
     expect(gamePath('demo-game')).toBe('play/demo-game/');
   });
 });
+
+describe('page links', () => {
+  it('reads links to https pages, and none when absent', () => {
+    expect(parseSiteConfig(validRaw()).page.links).toEqual([]);
+    const raw = {
+      ...validRaw(),
+      page: { ...validRaw().page, links: [{ label: 'Source', url: 'https://example.com/repo' }] },
+    };
+    expect(parseSiteConfig(raw).page.links).toEqual([
+      { label: 'Source', url: 'https://example.com/repo' },
+    ]);
+  });
+
+  it('rejects links that are not https, or without a label', () => {
+    const page = (links: unknown) => ({ ...validRaw(), page: { ...validRaw().page, links } });
+    expect(problemsOf(page('x'))).toEqual(['page.links must be an array']);
+    expect(
+      problemsOf(
+        page([
+          { label: 'a', url: 'http://example.com/' },
+          { label: 'b', url: 'javascript:alert(1)' },
+          { label: 'c', url: 'https://user:pw@example.com/' },
+          { label: '', url: 'https://example.com/' },
+        ]),
+      ),
+    ).toEqual([
+      'page.links[0].url "http://example.com/" must be an https URL',
+      'page.links[1].url "javascript:alert(1)" must be an https URL',
+      'page.links[2].url "https://user:pw@example.com/" must be an https URL',
+      'page.links[3].label is required and must be a non-empty string',
+    ]);
+  });
+});

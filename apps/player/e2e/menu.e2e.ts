@@ -34,6 +34,16 @@ async function shot(page: Page, name: string) {
 test.describe('keyboard', () => {
   test.use({ locale: 'ja-JP' });
 
+  test('opens and closes with Esc as well as Enter', async ({ page }) => {
+    const errors = await open(page);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => menu(page)).toEqual({ level: 'top', top: 0, member: 0 });
+    await page.keyboard.press('Escape');
+    await expect.poll(() => menu(page)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test('stops the game, moves with the arrows, and switches to the chosen member', async ({
     page,
   }) => {

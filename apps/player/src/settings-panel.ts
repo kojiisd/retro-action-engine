@@ -295,6 +295,8 @@ export function createSettingsPanel(host: SettingsPanelHost): SettingsPanel {
   doc.addEventListener('keydown', (event) => {
     if (open && event.key === 'Escape' && capturing === undefined) {
       event.preventDefault();
+      // Esc may also be the game's menu key: closing the settings must not reach the game too.
+      event.stopPropagation();
       host.requestClose();
     }
   });

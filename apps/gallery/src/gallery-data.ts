@@ -10,7 +10,13 @@ export interface GalleryCard {
 }
 
 export interface GalleryData {
-  readonly page: { readonly title: string; readonly heading: string; readonly lead: string };
+  readonly page: {
+    readonly title: string;
+    readonly heading: string;
+    readonly lead: string;
+    /** Links at the foot of the page, to pages outside the site (https, checked at build). */
+    readonly links: ReadonlyArray<{ readonly label: string; readonly url: string }>;
+  };
   readonly cards: readonly GalleryCard[];
 }
 

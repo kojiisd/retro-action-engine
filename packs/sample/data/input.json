@@ -7,7 +7,7 @@
     "jump": ["KeyZ", "Space"],
     "attack": ["KeyX"],
     "switch": ["KeyC", "ShiftLeft"],
-    "menu": ["Enter"]
+    "menu": ["Enter", "Escape"]
   },
   "gamepad": {
     "standard": {

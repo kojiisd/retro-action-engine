@@ -21,6 +21,7 @@ import {
 import { type FetchLike, loadPack, pickLanguage } from '@retro-action-engine/pack';
 import { type Scaling, startRenderer } from '@retro-action-engine/renderer-phaser';
 import type { Binding } from './bindings-edit';
+import { controlsHelp } from './controls-help';
 import { formatStats, LatencyMeter } from './debug';
 import { createEngineHooks, type EngineHooks } from './engine-hooks';
 import { HoldGate } from './hold-gate';
@@ -212,6 +213,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     if (visible !== pad.visible) {
       options.touch.onVisibleChange(visible);
       pad.setVisible(visible);
+      placeHelp();
     }
     // The switch button only where the party can switch (UiState.canSwitch).
     pad.setActionEnabled('switch', canSwitch);
@@ -242,7 +244,10 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       globalSettings = { ...globalSettings, touchPad: mode };
       void save(settingsStore.saveGlobal(globalSettings));
     },
-    bindingsChanged: () => savePack({ ...packSettings, bindings: map.overrides }),
+    bindingsChanged: () => {
+      savePack({ ...packSettings, bindings: map.overrides });
+      updateHelp();
+    },
     ...(pad === undefined ? {} : { editTouchLayout: () => openEditor() }),
     feelProfiles: Object.entries(runtime.feel).map(([id, p]) => ({ id, name: p.name })),
     feelProfile: () => session.startState.feelProfile,
@@ -367,7 +372,30 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     toggleMenus,
     ui !== undefined,
   );
-  options.settings.container.append(gear, panel.element);
+  // ---- the controls line under the game screen (PC; not with the virtual pad) ----
+  const help = options.touch.document.createElement('p');
+  help.className = 'controls-help';
+  help.lang = options.settings.strings.lang;
+  help.hidden = true;
+  const updateHelp = () => {
+    help.textContent = controlsHelp(map, options.settings.strings, {
+      canSwitch: session.uiState.canSwitch,
+    });
+  };
+  /** Under the game screen, where there is room for it below; hidden otherwise. */
+  const placeHelp = () => {
+    const canvas = options.parent.querySelector('canvas');
+    const win = options.touch.document.defaultView;
+    if (canvas === null || win === null) return;
+    const r = canvas.getBoundingClientRect();
+    help.style.top = `${r.bottom + 6}px`;
+    // Measured shown, then hidden where it would not fit below the game screen.
+    help.hidden = false;
+    const room = win.innerHeight - r.bottom - 6;
+    help.hidden = pad?.visible === true || help.offsetHeight === 0 || room < help.offsetHeight;
+  };
+  updateHelp();
+  options.settings.container.append(gear, panel.element, help);
 
   // ---- the pad layout editor, opened from the settings; the game stays stopped ----
   const backToSettings = () => {
@@ -436,6 +464,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     const r = canvas.getBoundingClientRect();
     gear.style.top = `${Math.max(0, r.top) + 2}px`;
     gear.style.right = `${Math.max(0, win.innerWidth - r.right) + 4}px`;
+    placeHelp();
   };
   win?.addEventListener('resize', placeGear);
   const canvasObserver =
@@ -526,6 +555,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       win?.removeEventListener('resize', placeGear);
       canvasObserver?.disconnect();
       gear.remove();
+      help.remove();
       editor?.element.remove();
       overlay.remove();
       panel.element.remove();

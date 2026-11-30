@@ -52,6 +52,8 @@ if (data.page.links.length > 0) {
     const link = document.createElement('a');
     link.href = entry.url;
     link.textContent = entry.label;
+    // Outside the site: a new tab, with no access back to this page.
+    link.target = '_blank';
     link.rel = 'noopener noreferrer';
     footer.append(link);
   }

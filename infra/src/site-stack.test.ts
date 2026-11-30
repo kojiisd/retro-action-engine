@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { App, Stack } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
 import { CERTIFICATE_STACK_NAME, defineStacks, SITE_STACK_NAME } from './app.ts';
 import { CertificateStack } from './certificate-stack.ts';
 import { type DeployConfig, PLACEHOLDERS } from './config.ts';
+import { EXTERNAL_GAME_DEPLOYERS } from './external-games.ts';
 import { SiteStack } from './site-stack.ts';
 import { asList, renderCfn, TEST_CONFIG } from './test-support.ts';
 import { renderViewerRequestCode } from './viewer-request-code.ts';
@@ -62,6 +65,7 @@ describe('SiteStack', () => {
   const bucketArn = `\${${site.logicalId(site.stack.bucket)}.Arn}`;
   const previewRoleId = site.logicalId(site.stack.previewRole);
   const productionRoleId = site.logicalId(site.stack.productionRole);
+  const pocketCrownRoleId = site.logicalId(site.stack.externalGameRoles.PocketCrown as never);
   const distributionConfig = () =>
     onlyResourceOfType(site.resources, 'AWS::CloudFront::Distribution').Properties
       .DistributionConfig as Record<string, unknown>;
@@ -113,6 +117,57 @@ describe('SiteStack', () => {
       expect(trustOf(previewRoleId)).toEqual(
         expectedTrust('repo:example-owner@1001/example-repo@2002:pull_request'),
       );
+    });
+
+    it('lets only the production environment of pocketcrown assume its role (ADR-0014)', () => {
+      // The exact subject agreed with the owner (2026-11-30), not derived from the code.
+      expect(trustOf(pocketCrownRoleId)).toEqual(
+        expectedTrust('repo:kojiisd@1331301/pocketcrown@1471809167:environment:production'),
+      );
+    });
+  });
+
+  describe('external game role permissions (pocketcrown)', () => {
+    const statements = statementsFor(site.resources, pocketCrownRoleId);
+    const s3Statements = statements.filter((s) =>
+      asList(s.Action).some((action) => action.startsWith('s3:')),
+    );
+
+    it('writes and deletes objects only under play/pocket-crown/', () => {
+      const writes = s3Statements.filter((s) =>
+        asList(s.Action).some((action) => S3_OBJECT_WRITE_ACTIONS.includes(action)),
+      );
+      expect(writes).toHaveLength(1);
+      expect(writes[0]?.Effect).toBe('Allow');
+      expect(asList(writes[0]?.Action).sort()).toEqual(['s3:DeleteObject', 's3:PutObject']);
+      expect(asList(writes[0]?.Resource).map(renderCfn)).toEqual([
+        `${bucketArn}/play/pocket-crown/*`,
+      ]);
+    });
+
+    it('has no other S3 access, and lists the bucket only for its prefix', () => {
+      const actions = s3Statements.flatMap((s) => asList(s.Action)).sort();
+      expect(actions).toEqual(['s3:DeleteObject', 's3:ListBucket', 's3:PutObject']);
+      const list = s3Statements.filter((s) => asList(s.Action).includes('s3:ListBucket'));
+      expect(list).toHaveLength(1);
+      expect(asList(list[0]?.Resource).map(renderCfn)).toEqual([bucketArn]);
+      expect(list[0]?.Condition).toEqual({ StringLike: { 's3:prefix': ['play/pocket-crown/*'] } });
+    });
+
+    it('can invalidate the distribution, and nothing else', () => {
+      const other = statements.filter((s) => !s3Statements.includes(s));
+      expect(other.flatMap((s) => asList(s.Action))).toEqual(['cloudfront:CreateInvalidation']);
+      expect(renderCfn(other[0]?.Resource)).toContain(site.logicalId(site.stack.distribution));
+    });
+
+    it('lives under a game that site.json keeps out of production deploys', () => {
+      const raw = JSON.parse(
+        readFileSync(fileURLToPath(new URL('../../site.json', import.meta.url)), 'utf8'),
+      ) as { games: Array<{ slug: string; external?: boolean }> };
+      for (const deployer of EXTERNAL_GAME_DEPLOYERS) {
+        const game = raw.games.find((g) => g.slug === deployer.slug);
+        expect(game?.external, `site.json game "${deployer.slug}"`).toBe(true);
+      }
     });
   });
 
@@ -337,6 +392,7 @@ describe('SiteStack', () => {
       'BucketName',
       'DistributionDomainName',
       'DistributionId',
+      'PocketCrownRoleArn',
       'PreviewRoleArn',
       'ProductionRoleArn',
       'Region',

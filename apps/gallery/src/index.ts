@@ -1,4 +1,4 @@
-import { isRelativePath } from './gallery-data';
+import { isRelativePath, isRootGamePath } from './gallery-data';
 
 // The game list at the top of the site. Cards come from site.json (see vite.config.ts).
 const data = __GALLERY_DATA__;
@@ -18,19 +18,23 @@ const list = document.createElement('ul');
 list.className = 'cards';
 
 for (const card of data.cards) {
-  if (!isRelativePath(card.href) || !isRelativePath(card.image)) {
+  const hrefOk = isRelativePath(card.href) || isRootGamePath(card.href);
+  if (!hrefOk || (card.image !== undefined && !isRelativePath(card.image))) {
     throw new Error(`gallery card "${card.title}" must use relative paths`);
   }
   const item = document.createElement('li');
   const link = document.createElement('a');
   link.href = card.href;
 
-  const image = document.createElement('img');
-  image.src = card.image;
-  image.alt = card.imageAlt;
-  image.width = 320;
-  image.height = 180;
-  image.loading = 'lazy';
+  if (card.image !== undefined) {
+    const image = document.createElement('img');
+    image.src = card.image;
+    image.alt = card.imageAlt ?? '';
+    image.width = 320;
+    image.height = 180;
+    image.loading = 'lazy';
+    link.append(image);
+  }
 
   const title = document.createElement('h2');
   title.textContent = card.title;
@@ -38,7 +42,7 @@ for (const card of data.cards) {
   const description = document.createElement('p');
   description.textContent = card.description;
 
-  link.append(image, title, description);
+  link.append(title, description);
   item.append(link);
   list.append(item);
 }

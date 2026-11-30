@@ -90,7 +90,7 @@ M1 完了時の状態: 1 画面で、2 人パーティの切替、移動、ジ�
 | M4-2 | 外部パック読み込み（`url` / `localDirectory` / `cached`）、確認ダイアログ、IndexedDB キャッシュ | Playwright で別オリジンのサンプルパックを `?pack=` から読み込める。`..` と http を拒否する Unit |
 | M4-3 | 音（SFX / BGM、iOS 解錠、ループ点）、`audio.json` | 解錠前の BGM 要求がキューされ `UNLOCKED` 後に再生される Unit（Sound のフェイク） |
 | M4-4 | PWA（vite-plugin-pwa、precache、更新プロンプト）、`base` 配下のスコープ | Playwright でプレビュー URL 配下に SW が登録され、オフラインで再読み込みできる |
-| M4-6 | Content-Security-Policy の検討と導入（Phaser の WebGL とシェーダ、Service Worker、外部パックの URL 読み込みとの兼ね合い）。CloudFront の ResponseHeadersPolicy に追加する | CSP を付けた状態でプレビューの Playwright smoke（パック読込、SW 登録、外部パック読込）が通る。CDK テストで両ビヘイビアの CSP を検証 |
+| M4-6 | Content-Security-Policy の検討と導入（Phaser の WebGL とシェーダ、Service Worker、外部パックの URL 読み込みとの兼ね合い）。CloudFront の ResponseHeadersPolicy に追加する。外部ゲームの `/play/pocket-crown/`（Flutter Web。`script-src 'wasm-unsafe-eval'` などが要る）も確認の対象にする（ADR-0014 の 2026-11-30 の改訂） | CSP を付けた状態でプレビューの Playwright smoke（パック読込、SW 登録、外部パック読込）が通る。CDK テストで両ビヘイビアの CSP を検証 |
 | M4-5 | 実機検証 | チェックリスト（音の解錠、サイレントスイッチ、音声フォーマット、向き、セーフエリア、フルスクリーン）を iPhone / Android / PC で実施し結果を docs に記録。音声フォーマットを確定して pack-spec を更新 |
 
 ## M5: 拡張

@@ -14,6 +14,11 @@ import {
   previewSubject,
   productionSubject,
 } from './config.ts';
+import {
+  EXTERNAL_GAME_DEPLOYERS,
+  externalDeployerSubject,
+  externalKeyPrefix,
+} from './external-games.ts';
 import { renderViewerRequestCode } from './viewer-request-code.ts';
 
 /** Key prefix of PR previews: pr-<number>/. Production never writes or deletes under it. */
@@ -41,6 +46,8 @@ export class SiteStack extends Stack {
   readonly distribution: cloudfront.Distribution;
   readonly productionRole: iam.Role;
   readonly previewRole: iam.Role;
+  /** Deploy roles of the external games, by ExternalGameDeployer.id. */
+  readonly externalGameRoles: Readonly<Record<string, iam.Role>>;
 
   constructor(scope: Construct, id: string, props: SiteStackProps) {
     const { config, ...rest } = props;
@@ -217,6 +224,36 @@ export class SiteStack extends Stack {
     // role can flush the cache but cannot write production objects.
     this.distribution.grantCreateInvalidation(this.previewRole);
 
+    // Games uploaded by other repositories (ADR-0014): each role writes only play/<slug>/.
+    const externalRoles: Record<string, iam.Role> = {};
+    for (const deployer of EXTERNAL_GAME_DEPLOYERS) {
+      const prefix = externalKeyPrefix(deployer);
+      const role = githubRole(
+        `Deploy${deployer.id}Role`,
+        externalDeployerSubject(deployer),
+        `GitHub Actions deploy of ${deployer.github.repo} (${prefix} keys only)`,
+      );
+      role.addToPolicy(
+        new iam.PolicyStatement({
+          sid: 'WriteGameObjects',
+          actions: ['s3:PutObject', 's3:DeleteObject'],
+          resources: [this.bucket.arnForObjects(`${prefix}*`)],
+        }),
+      );
+      role.addToPolicy(
+        new iam.PolicyStatement({
+          sid: 'ListGamePrefix',
+          actions: ['s3:ListBucket'],
+          resources: [this.bucket.bucketArn],
+          conditions: { StringLike: { 's3:prefix': [`${prefix}*`] } },
+        }),
+      );
+      // As for the preview role: invalidations cannot be scoped by path in IAM (ADR-0014).
+      this.distribution.grantCreateInvalidation(role);
+      externalRoles[deployer.id] = role;
+    }
+    this.externalGameRoles = externalRoles;
+
     const outputs: Record<string, [string, string]> = {
       Region: [this.region, 'GitHub variable AWS_REGION'],
       BucketName: [this.bucket.bucketName, 'GitHub variable S3_BUCKET'],
@@ -229,6 +266,13 @@ export class SiteStack extends Stack {
         'CloudFront domain (for troubleshooting)',
       ],
     };
+    for (const deployer of EXTERNAL_GAME_DEPLOYERS) {
+      const role = externalRoles[deployer.id] as iam.Role;
+      outputs[`${deployer.id}RoleArn`] = [
+        role.roleArn,
+        `GitHub variable AWS_ROLE_ARN of ${deployer.github.owner}/${deployer.github.repo}`,
+      ];
+    }
     for (const [outputId, [value, description]] of Object.entries(outputs)) {
       new CfnOutput(this, outputId, { value, description });
     }

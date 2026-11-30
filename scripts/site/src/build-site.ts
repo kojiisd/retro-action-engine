@@ -1,7 +1,7 @@
 /**
  * Builds the whole site into dist-site/ at the repository root:
  *   dist-site/            the gallery (game list)
- *   dist-site/play/<slug>/ each game listed in site.json
+ *   dist-site/play/<slug>/ each game in site.json that is built here (not the external ones)
  *
  * Usage: SITE_BASE=/ pnpm site:build          (production)
  *        SITE_BASE=/pr-12/ pnpm site:build    (PR preview)
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseSiteBase, parseSiteConfig, planSiteBuild } from './site-config.ts';
+import { gamePath, parseSiteBase, parseSiteConfig, planSiteBuild } from './site-config.ts';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const outRoot = join(repoRoot, 'dist-site');
@@ -36,6 +36,14 @@ for (const step of planSiteBuild(config, base)) {
   }
   if (!existsSync(join(outDir, 'index.html'))) {
     console.error(`[site] ${step.packageName} produced no index.html in ${outDir}`);
+    process.exit(1);
+  }
+}
+
+// External games are uploaded by their own repositories; nothing built here may land on them.
+for (const game of config.games) {
+  if (game.kind === 'external' && existsSync(join(outRoot, gamePath(game.slug)))) {
+    console.error(`[site] ${gamePath(game.slug)} belongs to an external game but was built here`);
     process.exit(1);
   }
 }

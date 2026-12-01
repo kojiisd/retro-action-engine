@@ -87,6 +87,8 @@ export interface RulesDef {
   readonly hazards?: Readonly<Record<string, HazardDef>>;
   /** Whose tags the tag conditions of gimmicks and exits look at (ADR-0021). Absent: `active`. */
   readonly gating?: { readonly subject: 'active' | 'anyInParty' };
+  /** ADR-0022 (M3-4). Needed by packs with enemies. */
+  readonly combat?: CombatRules;
 }
 
 /** An item (docs/pack-spec.md 4.3, ADR-0021). The inventory is shared by the party. */
@@ -102,6 +104,85 @@ export interface ItemDef {
   readonly sprite?: { readonly atlas: string; readonly frame: string };
   /** While held, the map shows the screens not visited too, in every room (ADR-0020, M3-6b). */
   readonly revealsMap?: boolean;
+}
+
+/** One step of an enemy's state (ADR-0005, ADR-0022). Speeds in Fx per tick, distances in px. */
+export type BehaviorAction =
+  | { readonly type: 'idle' }
+  | { readonly type: 'patrol'; readonly speed: Fx }
+  | { readonly type: 'turnAtEdge' }
+  | { readonly type: 'turnAtWall' }
+  | { readonly type: 'chase'; readonly speed: Fx; readonly range: number }
+  | { readonly type: 'faceTarget' }
+  | { readonly type: 'setAnim'; readonly name: string };
+
+/** When an enemy moves to another state (ADR-0005, ADR-0022). */
+export type BehaviorCondition =
+  | { readonly type: 'always' }
+  | { readonly type: 'playerWithin'; readonly px: number }
+  | { readonly type: 'playerBeyond'; readonly px: number }
+  | { readonly type: 'timer'; readonly ticks: number }
+  | { readonly type: 'onGround' }
+  | { readonly type: 'touchingWall' }
+  | { readonly type: 'hit' }
+  /** HP below `permille` thousandths of the maximum. */
+  | { readonly type: 'hpBelow'; readonly permille: number }
+  | { readonly type: 'not'; readonly condition: BehaviorCondition }
+  | { readonly type: 'all'; readonly conditions: readonly BehaviorCondition[] }
+  | { readonly type: 'any'; readonly conditions: readonly BehaviorCondition[] };
+
+/** An enemy's state machine (ADR-0005). */
+export interface BehaviorSpec {
+  readonly initial: string;
+  readonly states: Readonly<
+    Record<
+      string,
+      {
+        readonly actions: readonly BehaviorAction[];
+        readonly transitions: ReadonlyArray<{
+          readonly when: BehaviorCondition;
+          readonly to: string;
+        }>;
+      }
+    >
+  >;
+}
+
+/** An enemy (docs/pack-spec.md 4.2, ADR-0022). */
+export interface EnemyDef {
+  readonly id: string;
+  readonly hp: number;
+  /** HP the active character loses on touching it. */
+  readonly damage: number;
+  readonly collider: { readonly w: Fx; readonly h: Fx; readonly ox: Fx; readonly oy: Fx };
+  /** `idle` is required; `setAnim` picks others. */
+  readonly sprite: SpriteDef;
+  readonly behavior: BehaviorSpec;
+  /** Falls with this gravity, Fx per tick; without it the enemy does not fall. */
+  readonly fall?: { readonly gravity: Fx; readonly maxFallSpeed: Fx };
+}
+
+/** An enemy placed in a room (`entities` layer, class `enemy`): its feet, Fx. */
+export interface EnemyPlacement {
+  readonly enemyId: string;
+  readonly x: Fx;
+  readonly y: Fx;
+  /** -1 left, 1 right. */
+  readonly facing: number;
+}
+
+/** Being hit (ADR-0022): Fx per tick for the knockback, ticks for the rest. */
+export interface HurtRules {
+  readonly invulnTicks: number;
+  readonly stunTicks: number;
+  readonly knockback: { readonly x: Fx; readonly y: Fx };
+}
+
+/** `rules.combat` (ADR-0022). */
+export interface CombatRules {
+  readonly swordDamage: number;
+  readonly player: HurtRules;
+  readonly enemy: HurtRules;
 }
 
 /** A gimmick placed in a room (docs/pack-spec.md 4.4, 5.4, ADR-0021). */
@@ -226,6 +307,8 @@ export interface RoomData {
   readonly gimmicks?: readonly GimmickPlacement[];
   /** Event zones, in the order they run (ADR-0021). */
   readonly zones?: readonly EventZone[];
+  /** Enemies placed in the room (ADR-0022), in the map's order. */
+  readonly enemies?: readonly EnemyPlacement[];
 }
 
 /** Images the renderer loads (`pack` resolves the paths). Core never reads them. */
@@ -264,6 +347,8 @@ export interface PackRuntime {
   readonly characters: Readonly<Record<string, CharacterDef>>;
   /** Items by id, in the order of `items.json` (ADR-0021). */
   readonly items?: Readonly<Record<string, ItemDef>>;
+  /** Enemies by id (ADR-0022). */
+  readonly enemies?: Readonly<Record<string, EnemyDef>>;
   readonly feel: Readonly<Record<string, FeelProfile>>;
   readonly rules: RulesDef;
   /** Room changes (ADR-0018). Without it: `cut` with no stop. */

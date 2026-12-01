@@ -226,6 +226,9 @@ class GameScene extends Phaser.Scene {
       if (sprite.texture.key !== s.atlas) sprite.setTexture(s.atlas, s.frame);
       else if (sprite.frame.name !== s.frame) sprite.setFrame(s.frame);
       sprite.setPosition(s.x, s.y).setFlipX(s.flipX).setDepth(s.depth).setVisible(s.visible);
+      // A hit enemy flashes white: the tint replaces the colors, keeping the texture's alpha.
+      if (s.flash) sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      else if (sprite.tintMode !== Phaser.TintModes.MULTIPLY) sprite.clearTint();
     }
     for (const [id, sprite] of this.sprites) {
       if (!seen.has(id)) {

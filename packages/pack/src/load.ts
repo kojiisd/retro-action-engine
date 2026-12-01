@@ -10,6 +10,7 @@ import type {
 } from '@retro-action-engine/core';
 import type { z } from 'zod';
 import { convertMotion, convertProfile, toFx } from './convert';
+import { convertCombat, convertEnemies } from './enemies';
 import { IssueList, PackLoadError, zodIssues } from './errors';
 import { checkGimmickDefs, placeGimmicks } from './gimmicks';
 import { PathError, packUrl, resolvePackPath } from './paths';
@@ -17,6 +18,7 @@ import {
   atlasSchema,
   cameraSchema,
   charactersSchema,
+  enemiesSchema,
   feelSchema,
   gimmicksSchema,
   inputSchema,
@@ -28,7 +30,14 @@ import {
 import { type Manifest, manifestSchema } from './schema/manifest';
 import { type MapJson, mapSchema, type TilesetJson, tilesetSchema } from './schema/tiled';
 import { MAX_NAME_LENGTH, STRINGS_PREFIX, textLength } from './text';
-import { exitSource, gimmickObjects, importRoom, type MapTileset, zoneSource } from './tiled';
+import {
+  enemySource,
+  exitSource,
+  gimmickObjects,
+  importRoom,
+  type MapTileset,
+  zoneSource,
+} from './tiled';
 
 /**
  * The part of `fetch` the loader needs. The app passes `window.fetch`; tests and Node pass a
@@ -132,6 +141,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     ui: f.ui === undefined ? undefined : path(f.ui, ['ui']),
     items: f.items === undefined ? undefined : path(f.items, ['items']),
     gimmicks: f.gimmicks === undefined ? undefined : path(f.gimmicks, ['gimmicks']),
+    enemies: f.enemies === undefined ? undefined : path(f.enemies, ['enemies']),
     credits: resolve('pack.json', manifest.credits, ['credits']),
   };
   const stringFiles = Object.entries(f.strings ?? {}).map(
@@ -146,17 +156,19 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
 
   const readParsed = async <S extends z.ZodType>(file: string | undefined, schema: S) =>
     file === undefined ? undefined : parse(file, schema, await read(file));
-  const [characters, rules, feel, input, camera, ui, items, gimmicks, credits] = await Promise.all([
-    readParsed(files.characters, charactersSchema),
-    readParsed(files.rules, rulesSchema),
-    readParsed(files.feel, feelSchema),
-    readParsed(files.input, inputSchema),
-    readParsed(files.camera, cameraSchema),
-    readParsed(files.ui, uiSchema),
-    readParsed(files.items, itemsSchema),
-    readParsed(files.gimmicks, gimmicksSchema),
-    files.credits === undefined ? undefined : read(files.credits),
-  ]);
+  const [characters, rules, feel, input, camera, ui, items, gimmicks, enemies, credits] =
+    await Promise.all([
+      readParsed(files.characters, charactersSchema),
+      readParsed(files.rules, rulesSchema),
+      readParsed(files.feel, feelSchema),
+      readParsed(files.input, inputSchema),
+      readParsed(files.camera, cameraSchema),
+      readParsed(files.ui, uiSchema),
+      readParsed(files.items, itemsSchema),
+      readParsed(files.gimmicks, gimmicksSchema),
+      readParsed(files.enemies, enemiesSchema),
+      files.credits === undefined ? undefined : read(files.credits),
+    ]);
   void credits;
   const strings: Record<string, Record<string, string>> = {};
   for (const [lang, file] of stringFiles) {
@@ -391,6 +403,30 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     }
   }
 
+  // ---- enemies (ADR-0022) ----
+  const enemyDefs =
+    enemies !== undefined && files.enemies !== undefined
+      ? convertEnemies(enemies.enemies, files.enemies, framesOf, issues)
+      : {};
+  let roomsWithEnemies = 0;
+  for (const [roomId, room] of Object.entries(rooms)) {
+    const roomFile = roomFiles.find(
+      (file) => file !== undefined && roomIdOf(file) === roomId,
+    ) as string;
+    for (const e of room.enemies ?? []) {
+      if (enemyDefs[e.enemyId] === undefined) {
+        issues.error(
+          roomFile,
+          [...(enemySource.get(e) ?? []), 'properties', 'enemyId'],
+          files.enemies === undefined
+            ? `enemy "${e.enemyId}" needs pack.json files.enemies`
+            : `enemy "${e.enemyId}" is not in ${files.enemies}`,
+        );
+      }
+    }
+    if ((room.enemies?.length ?? 0) > 0) roomsWithEnemies++;
+  }
+
   // ---- characters ----
   const characterDefs: Record<string, CharacterDef> = {};
   characters.characters.forEach((c, i) => {
@@ -510,6 +546,13 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     });
   } else if (rules.hazards !== undefined) {
     issues.error(files.rules as string, ['hazards'], 'hazards need rules.hp');
+  }
+  // Enemies hurt and are hurt by the rules' numbers, and take HP (ADR-0022).
+  if (roomsWithEnemies > 0 && rules.combat === undefined) {
+    issues.error(files.rules as string, ['combat'], 'rooms with enemies need rules.combat');
+  }
+  if (roomsWithEnemies > 0 && rules.hp === undefined) {
+    issues.error(files.rules as string, ['hp'], 'rooms with enemies need rules.hp');
   }
   // Items held per character come with saves (M3-5); the party shares them (ADR-0021).
   if (rules.inventory?.scope === 'perCharacter') {
@@ -639,8 +682,10 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
       ...(rules.hp === undefined ? {} : { hp: rules.hp }),
       ...(rules.hazards === undefined ? {} : { hazards: rules.hazards }),
       ...(rules.gating === undefined ? {} : { gating: rules.gating }),
+      ...(rules.combat === undefined ? {} : { combat: convertCombat(rules.combat) }),
     },
     ...(items === undefined ? {} : { items: itemDefs }),
+    ...(enemies === undefined ? {} : { enemies: enemyDefs }),
     ...(camera?.roomTransition === undefined ? {} : { roomTransition: camera.roomTransition }),
     ...(camera === undefined ? {} : { camera: cameraDef(camera) }),
     ...(stringFiles.length === 0 ? {} : { strings }),

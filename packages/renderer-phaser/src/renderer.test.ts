@@ -57,6 +57,15 @@ describe('interpolateSprites', () => {
     });
   });
 
+  it('passes on the current flash and visibility (ADR-0022)', () => {
+    const hit = snapshot(2, [sprite(1, 13, 96, { flash: true, visible: false })]);
+    expect(interpolateSprites(prev, hit, 0.5, 'linear')[0]).toMatchObject({
+      flash: true,
+      visible: false,
+    });
+    expect(interpolateSprites(hit, curr, 0.5, 'linear')[0]).toMatchObject({ flash: false });
+  });
+
   it('draws at the current position with "none", for teleports, and for new sprites', () => {
     expect(interpolateSprites(prev, curr, 0.5, 'none')[0]).toMatchObject({ x: 13, y: 96 });
     const warped = snapshot(2, [sprite(1, 200, 50, { teleported: true })]);

@@ -5,6 +5,7 @@ import { NEVER, noTransition, type World } from '../world/world';
 import { cancelAttack } from './attack';
 import { bodyContext, flagSet } from './blocking';
 import { snapCamera } from './camera';
+import { placeEnemies } from './enemies';
 import type { Intent } from './intent';
 import { subjectHasAny } from './items';
 import { climbOnEnter } from './ladder';
@@ -76,6 +77,9 @@ export function enterRoom(
   party.hazardId = '';
   party.hazardTicks = 0;
   cancelAttack(world.controller);
+  world.controller.hurtUntilTick = NEVER;
+  world.controller.invulnUntilTick = NEVER;
+  placeEnemies(world, runtime, roomId);
   world.controller.dropThroughUntilTick = NEVER;
   climbOnEnter(world, gridOf(runtime, roomId), runtime.tileSize);
   // What the body stands on there, without moving it.

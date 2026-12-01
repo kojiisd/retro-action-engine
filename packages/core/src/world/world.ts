@@ -57,6 +57,33 @@ export interface ControllerState {
   climbing: boolean;
   /** Tick of the last `attack` press not used yet (attack buffer, M3-2c); NEVER when none. */
   attackPressedTick: number;
+  /** Knocked back by an enemy (ADR-0022): no control while tick < this. */
+  hurtUntilTick: number;
+  /** Cannot be hurt while tick < this (ADR-0022). Kept across a switch. */
+  invulnUntilTick: number;
+}
+
+/** An enemy's own state (ADR-0022). Its position and velocity are in the EntityStore. */
+export interface EnemyState {
+  /** Entity id. */
+  readonly id: number;
+  /** `enemies.json` id. */
+  readonly enemyId: string;
+  /** Behavior state, and the tick it was entered. */
+  state: string;
+  stateSince: number;
+  hp: number;
+  /** -1 or 1. */
+  facing: number;
+  /** Cannot be hurt while tick < this; shown flashing. */
+  invulnUntilTick: number;
+  /** Knocked back: no behavior while tick < this. */
+  stunUntilTick: number;
+  /** The swing (its `attackUntilTick`) that last hit it: one hit per swing. */
+  lastSwing: number;
+  /** The tick it was last hit (the `hit` condition is true on the next tick). */
+  hitTick: number;
+  anim: AnimationState;
 }
 
 /** Animation of the party entity's sprite. Advanced by the `timers` system, one tick at a time. */
@@ -154,6 +181,8 @@ export interface World {
    * `row * columns + column`, ascending.
    */
   visited: Record<string, number[]>;
+  /** The room's enemies, in ascending id order (ADR-0022). */
+  enemies: EnemyState[];
   entities: EntityStore;
 }
 
@@ -178,6 +207,8 @@ export function newControllerState(feelProfileId: string): ControllerState {
     attackUntilTick: NEVER,
     climbing: false,
     attackPressedTick: NEVER,
+    hurtUntilTick: NEVER,
+    invulnUntilTick: NEVER,
   };
 }
 
@@ -208,6 +239,7 @@ export function newWorld(init: WorldInit): World {
     inventory: {},
     zonesInside: [],
     visited: {},
+    enemies: [],
     entities: new EntityStore(),
   };
 }
@@ -230,6 +262,7 @@ export function cloneWorld(world: World): World {
     visited: Object.fromEntries(
       Object.entries(world.visited).map(([id, cells]) => [id, [...cells]]),
     ),
+    enemies: world.enemies.map((e) => ({ ...e, anim: { ...e.anim } })),
     entities: world.entities.clone(),
   };
 }

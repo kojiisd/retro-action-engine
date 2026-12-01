@@ -310,11 +310,11 @@ describe('loadPack', () => {
         objects: [{ name: 'view', class: 'camera', x: 0, y: 0, width: 16, height: 16 }],
       });
       m.layers.push({ type: 'tilelayer', name: 'decor', width: W, height: H, data: [] });
-      m.layers[2].objects.push({ name: 'slime', class: 'enemy', x: 0, y: 0 });
+      m.layers[2].objects.push({ name: 'sign', class: 'npc', x: 0, y: 0 });
     });
     const { warnings } = await loadPack(memoryFetch(files), BASE);
     expect(warnings).toEqual([
-      'rooms/start.tmj#/layers/2/objects/1: object "slime" (enemy) is not read yet (M3)',
+      'rooms/start.tmj#/layers/2/objects/1: object "sign" (npc) is not read yet (M3)',
       'rooms/start.tmj#/layers/3/objects/0: zone "view" (camera) is not read yet',
       'rooms/start.tmj#/layers/4: layer "decor" is not part of the convention; ignored',
     ]);
@@ -1413,5 +1413,149 @@ describe('loadPack: items, gimmicks and events (ADR-0021)', () => {
     expect(await issuesOf(files2)).toEqual([
       'rooms/start.tmj#/layers/3/objects/0/properties/actions/0: item "gem" is not defined',
     ]);
+  });
+});
+
+describe('loadPack: enemies and combat (ADR-0022)', () => {
+  const COMBAT = {
+    swordDamage: 1,
+    player: { invulnTicks: 60, stunTicks: 12, knockback: { x: 1.5, y: 2.5 } },
+    enemy: { invulnTicks: 12, stunTicks: 12, knockback: { x: 1.5, y: 1 } },
+  };
+  const BEETLE = {
+    id: 'beetle',
+    hp: 2,
+    damage: 10,
+    collider: { w: 12, h: 10, ox: -6, oy: -10 },
+    sprite: {
+      atlas: 'people',
+      animations: { idle: { frames: [{ frame: 'runner-idle', ticks: 8 }], loop: true } },
+    },
+    fall: { gravity: 0.25, maxFallSpeed: 4 },
+    behavior: {
+      initial: 'walk',
+      states: {
+        walk: {
+          actions: [{ type: 'patrol', speed: 0.5 }, { type: 'turnAtEdge' }, { type: 'turnAtWall' }],
+          transitions: [{ when: { type: 'playerWithin', px: 48 }, to: 'rush' }],
+        },
+        rush: {
+          actions: [
+            { type: 'chase', speed: 1, range: 96 },
+            { type: 'setAnim', name: 'idle' },
+          ],
+          transitions: [
+            {
+              when: {
+                type: 'any',
+                conditions: [
+                  { type: 'playerBeyond', px: 96 },
+                  { type: 'hpBelow', ratio: 0.5 },
+                ],
+              },
+              to: 'walk',
+            },
+          ],
+        },
+      },
+    },
+  };
+  /** The fixture with HP, combat rules, enemies.json and these objects in the room. */
+  function withEnemies(objects: Json[], enemy: Json = BEETLE): Files {
+    const files = packFiles();
+    (files['pack.json'] as Json).files.enemies = 'data/enemies.json';
+    files['data/enemies.json'] = { enemies: [enemy] };
+    edit(files, 'data/rules.json', (r) => {
+      r.hp = { scope: 'perCharacter', onDeath: 'switchToAlive', onAllDown: 'respawnAtSavePoint' };
+      r.combat = COMBAT;
+    });
+    edit(files, 'data/characters.json', (c) => {
+      for (const ch of c.characters) ch.hp = { max: 100 };
+    });
+    edit(files, 'rooms/start.tmj', (m) => {
+      m.layers[2].objects.push(...objects);
+    });
+    return files;
+  }
+  const placed = (x: number, more: Json[] = []) => ({
+    name: '',
+    class: 'enemy',
+    x,
+    y: 32,
+    width: 16,
+    height: 16,
+    properties: [{ name: 'enemyId', type: 'string', value: 'beetle' }, ...more],
+  });
+
+  it('reads enemies, their places in the room and the combat rules, in Fx', async () => {
+    const files = withEnemies([
+      placed(16),
+      placed(48, [{ name: 'facing', type: 'string', value: 'right' }]),
+    ]);
+    const { runtime } = await loadPack(memoryFetch(files), BASE);
+    expect(runtime.rooms.start?.enemies).toEqual([
+      { enemyId: 'beetle', x: 24 * 256, y: 48 * 256, facing: -1 },
+      { enemyId: 'beetle', x: 56 * 256, y: 48 * 256, facing: 1 },
+    ]);
+    const beetle = runtime.enemies?.beetle;
+    expect(beetle?.collider).toEqual({ w: 12 * 256, h: 10 * 256, ox: -6 * 256, oy: -10 * 256 });
+    expect(beetle?.fall).toEqual({ gravity: 64, maxFallSpeed: 1024 });
+    expect(beetle?.behavior.states.walk?.actions[0]).toEqual({ type: 'patrol', speed: 128 });
+    expect(beetle?.behavior.states.rush?.transitions[0]?.when).toEqual({
+      type: 'any',
+      conditions: [
+        { type: 'playerBeyond', px: 96 },
+        { type: 'hpBelow', permille: 500 },
+      ],
+    });
+    expect(runtime.rules.combat).toEqual({
+      swordDamage: 1,
+      player: { invulnTicks: 60, stunTicks: 12, knockback: { x: 384, y: 640 } },
+      enemy: { invulnTicks: 12, stunTicks: 12, knockback: { x: 384, y: 256 } },
+    });
+  });
+
+  it('refuses steps of M3-4b, unknown ones, broken references, and enemies without the rules', async () => {
+    const broken = structuredClone(BEETLE) as Json;
+    broken.drops = [{ itemId: 'x', chance: 1 }];
+    broken.behavior.initial = 'nowhere';
+    broken.behavior.states.walk.actions.push(
+      { type: 'jumpEvery', ticks: 30, velocity: 3 },
+      { type: 'dance' },
+    );
+    broken.behavior.states.walk.transitions.push({
+      when: { type: 'flag', key: 'a', equals: true },
+      to: 'gone',
+    });
+    broken.behavior.states.rush.actions.push(
+      { type: 'setAnim', name: 'run' },
+      { type: 'patrol', speed: -1 },
+    );
+    broken.sprite.animations = { walk: { frames: [{ frame: 'missing', ticks: 4 }], loop: true } };
+    const files = withEnemies(
+      [{ ...placed(16), properties: [{ name: 'enemyId', type: 'string', value: 'ghost' }] }],
+      broken,
+    );
+    edit(files, 'data/rules.json', (r) => {
+      delete r.combat;
+    });
+    const issues = await issuesOf(files);
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        'data/enemies.json#/enemies/0/drops: drops are not supported yet (M3-4b)',
+        'data/enemies.json#/enemies/0/sprite/animations: an "idle" animation is required',
+        'data/enemies.json#/enemies/0/sprite/animations/walk/frames/0/frame: frame "missing" is not in atlas "people"',
+        'data/enemies.json#/enemies/0/behavior/initial: state "nowhere" is not defined',
+        'data/enemies.json#/enemies/0/behavior/states/walk/actions/3/type: "jumpEvery" is not supported yet (M3-4b)',
+        'data/enemies.json#/enemies/0/behavior/states/walk/actions/4/type: unknown action "dance"',
+        'data/enemies.json#/enemies/0/behavior/states/walk/transitions/1/to: state "gone" is not defined',
+        'data/enemies.json#/enemies/0/behavior/states/walk/transitions/1/when/type: "flag" is not supported yet (M3-4b)',
+        'data/enemies.json#/enemies/0/behavior/states/rush/actions/1/name: animation "idle" is not defined',
+        'data/enemies.json#/enemies/0/behavior/states/rush/actions/2/name: animation "run" is not defined',
+        'data/enemies.json#/enemies/0/behavior/states/rush/actions/3/speed: speed must be a number of px, 0 or more',
+        'data/rules.json#/combat: rooms with enemies need rules.combat',
+      ]),
+    );
+    expect(issues.some((i) => i.includes('enemy "ghost" is not in data/enemies.json'))).toBe(true);
   });
 });

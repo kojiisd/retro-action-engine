@@ -3,6 +3,7 @@ import type { PackRuntime } from '../runtime/pack';
 import type { World } from '../world/world';
 import { resolveAnimation } from './anim';
 import { flagSet } from './blocking';
+import { defOf, enemyRect, pxRect } from './enemies';
 import { gimmickShown } from './gimmicks';
 import { attackHitbox } from './hitbox';
 import { activeCharacter } from './party';
@@ -23,6 +24,8 @@ export interface RenderSprite {
   readonly visible: boolean;
   /** Moved without travelling this tick: do not interpolate from the previous position. */
   readonly teleported: boolean;
+  /** Drawn all white this tick (a hit enemy, ADR-0022). */
+  readonly flash?: boolean;
 }
 
 /** An entity's collision box in px (floor), for the debug drawing (ADR-0004, revision M2-3). */
@@ -102,11 +105,16 @@ export function renderSnapshot(
         y: toPxFloor(s.y[slot] as number),
         flipX: world.controller.facing < 0,
         depth: 0,
-        visible: true,
+        // Blinks every four ticks while it cannot be hurt (ADR-0022).
+        visible: !(world.tick < world.controller.invulnUntilTick && ((world.tick >> 2) & 1) === 1),
         teleported,
       });
     }
   }
+  // The enemies (ADR-0022), after the party entity: their ids are higher.
+  const enemies = enemyOutput(world, runtime, teleported);
+  sprites.push(...enemies.sprites);
+  colliders.push(...enemies.colliders);
   return {
     tick: world.tick,
     room: world.roomId,
@@ -142,4 +150,39 @@ function gimmickSprites(world: World, runtime: PackRuntime): RenderSprite[] {
     });
   }
   return out;
+}
+
+/**
+ * The enemies' sprites and boxes (ADR-0022), in ascending id order. A hit enemy flashes every
+ * other two ticks while it cannot be hurt.
+ */
+function enemyOutput(
+  world: World,
+  runtime: PackRuntime,
+  teleported: boolean,
+): { sprites: RenderSprite[]; colliders: RenderCollider[] } {
+  const sprites: RenderSprite[] = [];
+  const colliders: RenderCollider[] = [];
+  const s = world.entities;
+  for (const e of world.enemies) {
+    const def = defOf(runtime, e);
+    const anim = def.sprite.animations[e.anim.name] ?? def.sprite.animations.idle;
+    const frame = anim?.frames[Math.min(e.anim.frame, anim.frames.length - 1)];
+    const slot = s.slotOf(e.id);
+    colliders.push({ id: e.id, ...pxRect(enemyRect(world, e.id)) });
+    if (frame === undefined) continue;
+    sprites.push({
+      id: e.id,
+      atlas: def.sprite.atlas,
+      frame: frame.frame,
+      x: toPxFloor(s.x[slot] as number),
+      y: toPxFloor(s.y[slot] as number),
+      flipX: e.facing < 0,
+      depth: 0,
+      visible: true,
+      teleported,
+      flash: world.tick < e.invulnUntilTick && ((world.tick >> 1) & 1) === 0,
+    });
+  }
+  return { sprites, colliders };
 }

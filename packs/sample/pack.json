@@ -25,9 +25,11 @@
     "tilesets": ["tilesets/main.json"],
     "atlases": {
       "characters": "atlases/characters.json",
-      "objects": "atlases/objects.json"
+      "objects": "atlases/objects.json",
+      "enemies": "atlases/enemies.json"
     },
     "characters": "data/characters.json",
+    "enemies": "data/enemies.json",
     "items": "data/items.json",
     "gimmicks": "data/gimmicks.json",
     "rules": "data/rules.json",

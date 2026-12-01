@@ -504,4 +504,91 @@ describe('packs/sample', () => {
       expect(world.tick).toBe(world.controller.attackUntilTick);
     }
   });
+
+  /** Horizontal distance from the body to an enemy (Fx). */
+  const gap = (world: World, enemy: number) =>
+    Math.abs(
+      (world.entities.x[world.entities.slotOf(enemy)] as number) -
+        (world.entities.x[world.entities.slotOf(world.party.entityId)] as number),
+    );
+  /**
+   * Puts the body on the floor 2.5 tiles right of an enemy, facing it: near enough to be seen
+   * (and on the screen, where enemies move). Left of the first beetle is water.
+   */
+  const approach = (world: World, enemy: number) => {
+    const T = runtime.tileSize;
+    const s = world.entities;
+    const floorY = fromPx(((runtime.rooms.hub?.heightTiles as number) - 1) * T);
+    const body = s.slotOf(world.party.entityId);
+    s.x[body] = (s.x[s.slotOf(enemy)] as number) + fromPx(T * 2 + T / 2);
+    s.y[body] = floorY;
+    world.controller.facing = -1;
+  };
+
+  it('has three beetles in the hub and none in the cellar; two swings beat one (ADR-0022)', () => {
+    const T = runtime.tileSize;
+    const hub = runtime.rooms.hub;
+    const placed = hub?.enemies ?? [];
+    expect(placed.map((e) => e.enemyId)).toEqual(['beetle', 'beetle', 'beetle']);
+    expect(runtime.rooms.cellar?.enemies ?? []).toEqual([]);
+    // Two on the floor (bottom row of screens), one on a shelf higher up.
+    const floorY = fromPx(((hub?.heightTiles as number) - 1) * T);
+    expect(placed.filter((e) => e.y === floorY)).toHaveLength(2);
+    const beetle = runtime.enemies?.beetle;
+    const combat = runtime.rules.combat;
+    if (beetle === undefined || combat === undefined) throw new Error('no beetle or combat');
+    expect(Math.ceil(beetle.hp / combat.swordDamage)).toBe(2);
+
+    // Face the first beetle and swing as it comes: each hit is one swing (the beetle is knocked
+    // back), and it is gone after the second.
+    const world = createWorld(runtime, {
+      ...(runtime.entry as { roomId: string; spawnId: string }),
+      seed: 1,
+      feelProfile: runtime.feelDefault as string,
+    });
+    const ids = world.enemies.map((e) => e.id);
+    const first = ids[0] as number;
+    const hpOf = () => world.enemies.find((e) => e.id === first)?.hp;
+    const hits: number[] = [];
+    approach(world, first);
+    for (let i = 0; i < 1500 && hpOf() !== undefined; i++) {
+      const before = hpOf();
+      const near = gap(world, first) < fromPx(T * 2);
+      const [frame] = (near && i % 6 === 0 ? script().tap('attack') : script()).build(1);
+      step(world, frame as Frames[number], runtime);
+      if (hpOf() !== before) hits.push(world.tick);
+    }
+    expect(hpOf()).toBeUndefined();
+    expect(hits).toHaveLength(2);
+    // The others are the same enemies: nobody went down and brought them back.
+    expect(world.enemies.map((e) => e.id)).toEqual(ids.slice(1));
+  });
+
+  it('hurts and knocks back on touching a beetle, then blinks without harm (ADR-0022)', () => {
+    const world = createWorld(runtime, {
+      ...(runtime.entry as { roomId: string; spawnId: string }),
+      seed: 1,
+      feelProfile: runtime.feelDefault as string,
+    });
+    const slot = world.entities.slotOf(world.party.entityId);
+    const full = world.party.hp[0] as number;
+    // Stand still by the first beetle: it sees the body and rushes it.
+    approach(world, world.enemies[0]?.id as number);
+    let hurtAt = -1;
+    for (let i = 0; i < 1500 && hurtAt < 0; i++) {
+      step(world, script().build(1)[0] as Frames[number], runtime);
+      if ((world.party.hp[0] as number) < full) hurtAt = world.tick;
+    }
+    expect(hurtAt).toBeGreaterThan(0);
+    const beetle = runtime.enemies?.beetle;
+    const combat = runtime.rules.combat;
+    if (beetle === undefined || combat === undefined) throw new Error('no beetle or combat');
+    expect(world.party.hp[0]).toBe(full - beetle.damage);
+    expect(world.entities.vx[slot]).toBeGreaterThan(0);
+    // No more harm while it blinks.
+    for (let i = 1; i < combat.player.invulnTicks; i++) {
+      step(world, script().build(1)[0] as Frames[number], runtime);
+    }
+    expect(world.party.hp[0]).toBe(full - beetle.damage);
+  });
 });

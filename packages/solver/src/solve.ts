@@ -444,15 +444,16 @@ function solveScope(
  * macros and limits", not that it cannot be done.
  */
 /**
- * The runtime with the solved room's exits, pickups and event zones taken out: the solver
- * explores one room with what the party has at the start; a path that leaves it through an exit,
- * or that needs an item or a flag, belongs to A-3 (ADR-0018, ADR-0021). Gimmicks that make walls
- * stay, closed.
+ * The runtime with the solved room's exits, pickups, event zones and enemies taken out: the
+ * solver explores one room with what the party has at the start; a path that leaves it through an
+ * exit, or that needs an item or a flag, belongs to A-3 (ADR-0018, ADR-0021). Enemies only hurt
+ * and knock back, so the terrain is solved without them (ADR-0022). Gimmicks that make walls stay,
+ * closed.
  */
 function withoutExits(runtime: PackRuntime, roomId: string): PackRuntime {
   const room = runtime.rooms[roomId];
   if (room === undefined) return runtime;
-  const { zones: _zones, gimmicks, ...rest } = room;
+  const { zones: _zones, enemies: _enemies, gimmicks, ...rest } = room;
   const walls = gimmicks?.filter((g) => g.type === 'breakable' || g.type === 'gate') ?? [];
   return {
     ...runtime,

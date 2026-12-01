@@ -241,6 +241,58 @@ gh variable list
 5. **削除と復活**: PR を close すると、Preview ワークフローの cleanup ジョブが `pr-<番号>/` を削除し、URL が 403 を返すこと。reopen で復活すること。
 6. **本番**: PR をマージすると Deploy ワークフローが実行され、`https://arcade.kojiisd.jp/` に一覧、`/play/2dsample/` に「Production build」が表示されること。既存の `pr-*` は消えないこと。
 
+## 手順書: 外部ゲームを置く（Pocket Crown）
+
+別のリポジトリが自分の CI でビルドし、本番の `play/<slug>/` にアップロードするゲームです（ADR-0014 の 2026-11-30 の改訂）。最初は Pocket Crown（`kojiisd/pocketcrown`）を `/play/pocket-crown/` に置きます。**順序を守ってください。** 除外が本番に入る前に pocketcrown がアップロードすると、次の arcade の本番デプロイで消えます。
+
+1. **除外を本番に入れる**: `site.json` に `pocket-crown`（`"external": true`、`"listed": false`）が入った PR を `main` にマージします。`deploy.yml` の Upload のログに次の行が出ていることを確かめます。
+
+   ```text
+   Leaving s3://<bucket>/play/pocket-crown/* alone (external game)
+   ```
+
+2. **ロールを作る**（手元で実行）: 追加されるのは `DeployPocketCrownRole`、その権限、出力 `PocketCrownRoleArn` だけです。`cdk diff` でほかが変わらないことを確かめてから deploy します。
+
+   ```sh
+   pnpm exec cdk diff RetroActionEngineSite
+   pnpm exec cdk deploy RetroActionEngineSite
+   ```
+
+3. **pocketcrown の Environment を確かめる**: `kojiisd/pocketcrown` の Settings → Environments → `production` の Deployment branches を `main` だけに限定します（ロールはこの Environment の OIDC `sub` だけを信頼します）。
+4. **pocketcrown に Variables を登録する**（Settings → Secrets and variables → Actions → Variables）:
+
+   | 変数 | スタック出力 |
+   | --- | --- |
+   | `AWS_ROLE_ARN` | `PocketCrownRoleArn` |
+   | `AWS_REGION` | `Region` |
+   | `S3_BUCKET` | `BucketName` |
+   | `CF_DISTRIBUTION_ID` | `DistributionId` |
+   | `SITE_DOMAIN` | `SiteDomain` |
+
+   ```sh
+   outputs() {
+     aws cloudformation describe-stacks --region us-west-2 --stack-name RetroActionEngineSite \
+       --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+   }
+   R=kojiisd/pocketcrown
+   gh variable set AWS_ROLE_ARN       --repo "$R" --body "$(outputs PocketCrownRoleArn)"
+   gh variable set AWS_REGION         --repo "$R" --body "$(outputs Region)"
+   gh variable set S3_BUCKET          --repo "$R" --body "$(outputs BucketName)"
+   gh variable set CF_DISTRIBUTION_ID --repo "$R" --body "$(outputs DistributionId)"
+   gh variable set SITE_DOMAIN        --repo "$R" --body "$(outputs SiteDomain)"
+   ```
+
+5. **アップロードと確認**: pocketcrown の `deploy-web` を動かし、`https://arcade.kojiisd.jp/play/pocket-crown/` で遊べることを確かめます。`.wasm` は `Content-Type: application/wasm` で届く必要があります（`X-Content-Type-Options: nosniff` を付けているため）。
+
+   ```sh
+   curl -sI https://arcade.kojiisd.jp/play/pocket-crown/ | head -1
+   curl -sI https://arcade.kojiisd.jp/play/pocket-crown/canvaskit/canvaskit.wasm | grep -i content-type
+   ```
+
+6. **一覧に出す**: このリポジトリで `site.json` の `pocket-crown` を `"listed": true` にする PR を出します（一覧の文言と画像は公開情報なので、所有者が確認します）。
+
+外部ゲームをやめるときは、pocketcrown の Variables を消してから `site.json` のエントリと `src/external-games.ts` の定義を消します。`play/<slug>/` に残ったファイルは、次の本番デプロイの `--delete` で消えます。
+
 ## 運用メモ
 
 - **証明書の更新**: ACM が自動で更新するため作業は不要です（DNS 検証の CNAME を消さないこと）。
@@ -252,5 +304,5 @@ gh variable list
 - **片付け**: `pnpm exec cdk destroy RetroActionEngineSite RetroActionEngineCertificate`。
   - S3 バケットは中身ごと残ります（`RETAIN`）。不要なら手動で空にして削除します。
   - `oidcProvider: create` で作った OIDC プロバイダも残ります（`RETAIN`。他の用途で使われ始めている可能性があるため）。
-- **パス設計**: トップ（`/`）は一覧、各ゲームは `/play/<slug>/`、`pr-*` はプレビュー専用です（ADR-0014）。slug や一覧の内容はリポジトリ直下の `site.json` で変えます。
+- **パス設計**: トップ（`/`）は一覧、各ゲームは `/play/<slug>/`、`pr-*` はプレビュー専用です（ADR-0014）。slug や一覧の内容はリポジトリ直下の `site.json` で変えます。外部ゲーム（`"external": true`）の `play/<slug>/` は、本番デプロイが触りません。
 - **HSTS**: 初回は max-age を 1 日にしています。2 年に延ばすのは、HTTPS の運用が安定したことを確認してからです（roadmap の「後続で判断する事項」）。

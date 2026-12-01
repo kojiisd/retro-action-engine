@@ -1,7 +1,7 @@
 # ADR-0014: 配信基盤（S3 + CloudFront、独自ドメイン、OIDC、CDK）
 
 - Status: Accepted
-- Date: 2026-10-04（改訂 2026-10-05、2026-11-03、2026-11-14）
+- Date: 2026-10-04（改訂 2026-10-05、2026-11-03、2026-11-14、2026-11-21、2026-11-30）
 - 論点: J（デプロイ）
 
 ## 改訂履歴
@@ -13,6 +13,7 @@
 | 2026-11-03 | AWS 適用前に、所有者の確認を受けて次を決めた。<br>・パス設計の確定: トップ（`/`）はゲーム一覧、各ゲームは `/play/<slug>/`。slug はリポジトリ直下の `site.json` で一元管理する（初回は `2dsample`）<br>・HSTS の max-age を初回 1 日にし、運用が安定してから延ばす<br>・CloudFront の既定ドメイン（`*.cloudfront.net`）への要求を独自ドメインへ 301 で転送する<br>いずれも「将来のパス設計」の具体化と、適用前の設定値の変更で、既存の決定を覆すものではないため同一 ADR に追記した |
 | 2026-11-14 | 初回の適用後、所有者の確認を受けて次を変えた。<br>・OIDC の `sub` を不変 ID 形式（`repo:<owner>@<ownerId>/<repo>@<repoId>:...`）で照合する。このリポジトリは GitHub が不変 ID 形式で `sub` を発行しており（`actions/oidc/customization/sub` の `use_immutable_subject: true`）、名前だけの形式では assume が拒否された。ID も照合するので、名前の変更や同名での作り直しで別のリポジトリが信頼されることも防げる。ID は `config/deploy.json` の `github.ownerId` と `github.repoId` で渡す<br>・CloudFront Function の `for...of` を使わない書き方に直した（`cloudfront-js-2.0` が SyntaxError で拒否し、全リクエストが 503 になった） |
 | 2026-11-21 | ゲームのビルドで、外部ライブラリ（Phaser、zod、idb-keyval）を別のハッシュ付きファイル（`play/<slug>/assets/vendor-*.js`）に分けた（`apps/player/vite.config.ts`）。ゲームのコードだけが変わるデプロイでは外部ライブラリのファイル名が変わらず、キャッシュがそのまま使われる（取り直すのは圧縮後でおよそ 30 KB。分ける前はおよそ 400 KB）。キャッシュの方針（上の `Cache-Control`）は変えていない |
+| 2026-11-30 | 所有者の依頼（2026-11-30）で、別のリポジトリでビルドするゲーム（外部ゲーム）を同じサイトに置けるようにした。最初は Pocket Crown（`kojiisd/pocketcrown`、Flutter Web）を `/play/pocket-crown/` に置く。<br>・`site.json` のゲームに `"external": true`（`app` の代わり）を足した。外部ゲームはこのリポジトリでビルドせず、`pnpm site:build` も `play/<slug>/` を作らない（作られたらビルドを失敗させる）。slug は内部と外部を合わせて一意<br>・本番の `sync-site.sh` は、外部ゲームの `play/<slug>/*` を 3 回の `s3 sync` のすべてで除外する（除外は `site.json` から組み立てる。ワークフローに slug を書かない）。除外しないと、本番デプロイの `--delete` が外部ゲームを消す（moto の S3 で、変更前のスクリプトが消すこと、変更後は残ることを確かめた）<br>・外部ゲームごとに、`play/<slug>/*` だけに書けるデプロイロールを作る（`infra/src/external-games.ts`）。信頼するのは、そのリポジトリの Environment `production` の OIDC `sub`（不変 ID 形式）だけ。権限は `play/<slug>/*` への `s3:PutObject` と `s3:DeleteObject`、`s3:prefix` が `play/<slug>/*` のときの `s3:ListBucket`、この distribution の `cloudfront:CreateInvalidation`（パスでは絞れない。プレビュー用ロールと同じく許容）。信頼先の名前と ID は秘密ではないので、差分でレビューできるようソースに書く<br>・一覧のカードは `"listed": false` で隠せる。外部ゲームは、最初のアップロードを確かめてから一覧に出す（壊れたリンクを公開しない）。画像（`image` と `imageAlt`）は省ける<br>・外部ゲームは本番のルートにしか無いので、一覧からのリンクはルートからのパス（`/play/<slug>/`）にする。プレビューの一覧からも本番のゲームが開く<br>・順序: この変更（除外）を本番に反映してから、外部ゲームのリポジトリにデプロイ用の Variables を登録する。逆にすると、外部ゲームのアップロードの後の本番デプロイで消える |
 
 ## 背景
 
@@ -121,13 +122,14 @@ CloudFront に付ける ACM 証明書は us-east-1 に置く必要がある。
 | --- | --- |
 | `/` | ゲーム一覧（`apps/gallery`）。キャプチャと説明のカードを並べる |
 | `/play/<slug>/` | 各ゲーム（今は `apps/player`）。初回の slug は `2dsample` |
+| `/play/<slug>/`（外部ゲーム） | 別のリポジトリが自分の CI でビルドしてアップロードするゲーム（`site.json` の `"external": true`）。本番のルートだけに置く。いまは `pocket-crown`（2026-11-30 の改訂） |
 | `/pr-<n>/` | PR プレビュー。上の構成全体を `/pr-<n>/` 配下に複製する（`/pr-<n>/play/<slug>/`） |
 
 - 一覧とゲームの対応は、リポジトリ直下の `site.json` で一元管理する。slug を変えるときはこのファイルだけを書き換える。ワークフローやスクリプトに slug を書かない。
 - サイト全体は `pnpm site:build`（`scripts/site/`）で `dist-site/` に組み立てる。一覧はルートに、ゲームは `play/<slug>/` にビルドする。
 - slug は小文字英数字とハイフンのみで、`pr-` で始めてはならない（`scripts/site/src/site-config.ts` で検証）。
 - 一覧のリンクと画像は相対パスにする。プレビューのプレフィックス配下でもそのまま動く。
-- 本番 deploy の `s3 sync --delete` は常に `pr-*` と `_deny-check/` を除外する。slug を変えた場合、古い `play/<旧 slug>/` は次の本番 deploy で削除される（リダイレクトは用意しない）。
+- 本番 deploy の `s3 sync --delete` は常に `pr-*` と `_deny-check/`、外部ゲームの `play/<slug>/` を除外する。slug を変えた場合、古い `play/<旧 slug>/` は次の本番 deploy で削除される（リダイレクトは用意しない）。
 - 一覧に載せる文言と画像は公開情報なので、変更のたびに所有者の確認を取る（CLAUDE.md の進め方のポリシー）。
 
 ### 準備手順

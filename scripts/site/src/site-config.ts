@@ -12,15 +12,32 @@ export const GALLERY_PACKAGE = '@retro-action-engine/gallery';
 /** Path segment under which every game lives: <base>play/<slug>/. */
 export const PLAY_SEGMENT = 'play';
 
-export interface GameEntry {
+interface GameCommon {
   readonly slug: string;
-  readonly app: GameApp;
   readonly title: string;
   readonly description: string;
-  /** Image path relative to the gallery's base, e.g. images/foo.svg. */
-  readonly image: string;
-  readonly imageAlt: string;
+  /** Image path relative to the gallery's base, e.g. images/foo.svg. With `imageAlt`, or neither. */
+  readonly image?: string;
+  readonly imageAlt?: string;
+  /** Shown in the gallery. False keeps the game's place (and URL) without a card. */
+  readonly listed: boolean;
 }
+
+/** A game built here by `pnpm site:build`, into play/<slug>/. */
+export interface BuiltGame extends GameCommon {
+  readonly kind: 'built';
+  readonly app: GameApp;
+}
+
+/**
+ * A game built and uploaded by another repository's CI, to play/<slug>/ of the production site
+ * only (ADR-0014). Not built here; the production deploy never deletes under its path.
+ */
+export interface ExternalGame extends GameCommon {
+  readonly kind: 'external';
+}
+
+export type GameEntry = BuiltGame | ExternalGame;
 
 /** A link at the foot of the gallery, to a page outside the site (https only). */
 export interface PageLink {
@@ -107,33 +124,63 @@ export function parseSiteConfig(raw: unknown): SiteConfig {
       const path = `games[${index}]`;
       const game = isRecord(entry) ? entry : {};
       const slug = text(game, 'slug', `${path}.slug`, problems);
-      const app = text(game, 'app', `${path}.app`, problems);
-      const image = text(game, 'image', `${path}.image`, problems);
       if (slug && !SLUG_PATTERN.test(slug)) {
         problems.push(`${path}.slug "${slug}" must be lower-case letters, digits and hyphens`);
       }
       if (slug.startsWith('pr-')) {
         problems.push(`${path}.slug "${slug}" must not start with "pr-" (reserved for previews)`);
       }
+      // One slug, one directory: a built game and an external one can never share play/<slug>/.
       if (slug && seen.has(slug)) problems.push(`${path}.slug "${slug}" is used twice`);
       seen.add(slug);
-      if (app && !Object.hasOwn(GAME_APPS, app)) {
-        problems.push(`${path}.app "${app}" must be one of ${Object.keys(GAME_APPS).join(', ')}`);
+
+      const external = game.external;
+      if (external !== undefined && external !== true) {
+        problems.push(`${path}.external must be true when present`);
       }
+      let app = '';
+      if (external === true) {
+        if (game.app !== undefined) {
+          problems.push(`${path} must have either app or "external": true, not both`);
+        }
+      } else {
+        app = text(game, 'app', `${path}.app`, problems);
+        if (app && !Object.hasOwn(GAME_APPS, app)) {
+          problems.push(`${path}.app "${app}" must be one of ${Object.keys(GAME_APPS).join(', ')}`);
+        }
+      }
+
+      const hasImage = game.image !== undefined;
+      const hasAlt = game.imageAlt !== undefined;
+      if (hasImage !== hasAlt)
+        problems.push(`${path} must have both image and imageAlt, or neither`);
+      const image = hasImage ? text(game, 'image', `${path}.image`, problems) : '';
+      const imageAlt = hasAlt ? text(game, 'imageAlt', `${path}.imageAlt`, problems) : '';
       if (image && !IMAGE_PATTERN.test(image)) {
         problems.push(
           `${path}.image "${image}" must be a file under images/ (svg, png, jpg, webp)`,
         );
       }
-      games.push({
+
+      if (game.listed !== undefined && typeof game.listed !== 'boolean') {
+        problems.push(`${path}.listed must be true or false`);
+      }
+      const common: GameCommon = {
         slug,
-        app: app as GameApp,
         title: text(game, 'title', `${path}.title`, problems),
         description: text(game, 'description', `${path}.description`, problems),
-        image,
-        imageAlt: text(game, 'imageAlt', `${path}.imageAlt`, problems),
-      });
+        ...(image && imageAlt ? { image, imageAlt } : {}),
+        listed: game.listed !== false,
+      };
+      games.push(
+        external === true
+          ? { ...common, kind: 'external' }
+          : { ...common, kind: 'built', app: app as GameApp },
+      );
     });
+    if (games.length > 0 && !games.some((g) => g.kind === 'built')) {
+      problems.push('games must include at least one game built here (with app)');
+    }
   }
 
   if (problems.length > 0) throw new SiteConfigError(problems);
@@ -162,14 +209,37 @@ export interface BuildStep {
   readonly outSubdir: string;
 }
 
-/** The gallery goes to the root, each game to play/<slug>/, all under the same base. */
+/** The gallery goes to the root, each game built here to play/<slug>/, all under the same base. */
 export function planSiteBuild(config: SiteConfig, base: string): BuildStep[] {
   return [
     { packageName: GALLERY_PACKAGE, base, outSubdir: '' },
-    ...config.games.map((game) => ({
-      packageName: GAME_APPS[game.app],
-      base: `${base}${gamePath(game.slug)}`,
-      outSubdir: gamePath(game.slug),
-    })),
+    ...config.games.flatMap((game) =>
+      game.kind === 'built'
+        ? [
+            {
+              packageName: GAME_APPS[game.app],
+              base: `${base}${gamePath(game.slug)}`,
+              outSubdir: gamePath(game.slug),
+            },
+          ]
+        : [],
+    ),
   ];
+}
+
+/**
+ * Where the gallery links to a game. A game built here is relative (play/<slug>/), so a PR
+ * preview links to its own copy. An external game lives only at the root of the production site,
+ * so it is linked from the root (/play/<slug>/), also from a preview.
+ */
+export function cardHref(game: GameEntry): string {
+  return game.kind === 'built' ? gamePath(game.slug) : `/${gamePath(game.slug)}`;
+}
+
+/**
+ * Key patterns, relative to the bucket root, that a production deploy must never delete or
+ * overwrite: the paths of external games, uploaded by their own repositories (ADR-0014).
+ */
+export function externalKeyPatterns(config: SiteConfig): string[] {
+  return config.games.filter((g) => g.kind === 'external').map((g) => `${gamePath(g.slug)}*`);
 }

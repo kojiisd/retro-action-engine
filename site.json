@@ -24,7 +24,7 @@
       "external": true,
       "listed": true,
       "title": "Pocket Crown",
-      "description": "データ駆動の2D RPG。フィールド移動、複数体バトル、仲間の加入、ショップ・宿屋。スマホのタッチ操作に対応。",
+      "description": "RPG プラットフォームの公開に向けたサンプルのデモです。データ駆動の2D RPG で、フィールド移動、複数体バトル、仲間の加入、ショップ・宿屋を備えています。タイトル画面の「デモプレイ」から試せます。スマホのタッチ操作に対応。",
       "image": "images/pocket-crown.webp",
       "imageAlt": "星空に Pocket Crown のロゴとメニューが並ぶタイトル画面"
     }

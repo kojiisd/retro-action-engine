@@ -102,6 +102,7 @@ export const rulesSchema = z.looseObject({
   inventory: z.object({ scope: z.enum(['shared', 'perCharacter']) }).optional(),
   gating: z.object({ subject: z.enum(['active', 'anyInParty']) }).optional(),
   combat: z.lazy(() => combatSchema).optional(),
+  drops: z.lazy(() => dropRulesSchema).optional(),
 });
 
 const spriteRef = z.object({ atlas: name, frame: name });
@@ -117,6 +118,15 @@ export const combatSchema = z.object({
   swordDamage: z.int().positive(),
   player: hurtSchema,
   enemy: hurtSchema,
+});
+
+/** `rules.drops` (ADR-0024): what beaten enemies drop falls, waits, blinks and goes. */
+export const dropRulesSchema = z.object({
+  gravity: px.positive(),
+  maxFallSpeed: px.positive(),
+  box: z.object({ w: px.positive(), h: px.positive() }),
+  lifetimeTicks: z.int().positive(),
+  blinkTicks: ticks,
 });
 
 /**
@@ -149,7 +159,11 @@ export const enemiesSchema = z.object({
           frames: z.array(z.object({ frame: name, ticks: z.int().positive() })).min(1),
         })
         .optional(),
-      drops: z.unknown().optional(),
+      // Tried in order when beaten (ADR-0024).
+      drops: z
+        .array(z.object({ itemId: name, chance: z.number().gt(0).lte(1) }))
+        .min(1)
+        .optional(),
     }),
   ),
 });
@@ -167,6 +181,8 @@ export const itemsSchema = z.object({
       sprite: spriteRef,
       // The map shows every screen while it is held (ADR-0020, M3-6b).
       revealsMap: z.boolean().optional(),
+      // HP gained on picking it up; used at once, never held (ADR-0024).
+      heal: z.int().positive().optional(),
     }),
   ),
 });
@@ -199,6 +215,17 @@ export const eventActionSchema = z.union([
   z.strictObject({ giveItem: name, count: z.int().positive().optional() }),
   z.strictObject({ takeItem: name, count: z.int().positive().optional() }),
 ]);
+
+/** `events.json` (ADR-0024): named events an enemy's `emit` fires. */
+export const eventsSchema = z.object({
+  events: z.record(
+    name,
+    z.object({
+      conditions: z.array(eventConditionSchema).default([]),
+      actions: z.array(eventActionSchema).min(1),
+    }),
+  ),
+});
 
 /** `feel.json` (docs/pack-spec.md 4.6). */
 export const feelSchema = z.object({

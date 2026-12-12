@@ -1,6 +1,6 @@
 import { type CollisionContext, type CollisionGrid, solidAt } from '../collision/grid';
 import { CONTACT_GROUNDED, CONTACT_WALL, moveBody } from '../collision/move';
-import { toPxFloor } from '../fx/fx';
+import { fx, toPxFloor } from '../fx/fx';
 import type {
   BehaviorAction,
   BehaviorCondition,
@@ -11,7 +11,9 @@ import type {
 import { type EnemyState, NEVER, type World } from '../world/world';
 import { closedCells } from './blocking';
 import { isActive } from './camera';
-import { bodyRect } from './gimmicks';
+import { dropFrom } from './drops';
+import { eventConditionHolds, fireEvent } from './events';
+import { bodyRect, type Notice } from './gimmicks';
 import { attackHitbox, type FxRect } from './hitbox';
 
 /**
@@ -59,8 +61,10 @@ export function placeEnemies(world: World, runtime: PackRuntime, roomId: string)
   for (const e of world.enemies) world.entities.destroy(e.id);
   world.entities.compact();
   world.enemies = [];
-  // The effects of enemies beaten in the room before go with them (ADR-0022 revision).
+  // The effects of enemies beaten in the room before go with them (ADR-0022 revision), and so
+  // does what they dropped (ADR-0024).
   world.effects = [];
+  world.drops = [];
   for (const p of runtime.rooms[roomId]?.enemies ?? []) {
     const def = runtime.enemies?.[p.enemyId];
     if (def === undefined) throw new RangeError(`enemy "${p.enemyId}" is not defined`);
@@ -117,6 +121,8 @@ function holds(world: World, runtime: PackRuntime, e: EnemyState, c: BehaviorCon
       return e.hitTick === world.tick - 1;
     case 'hpBelow':
       return e.hp * 1000 < c.permille * defOf(runtime, e).hp;
+    case 'flag':
+      return eventConditionHolds(world, { flag: c.key, is: c.equals });
     case 'not':
       return !holds(world, runtime, e, c.condition);
     case 'all':
@@ -141,12 +147,21 @@ function floorAhead(
   return kind === 'full' || kind === 'oneway';
 }
 
+/** `sineFloat`'s offset at phase `k` of the period, Fx (ADR-0024). */
+function floatOffset(a: Extract<BehaviorAction, { type: 'sineFloat' }>, k: number): number {
+  const n = a.table.length;
+  const value = a.table[Math.floor((k * n) / a.periodTicks) % n] as number;
+  return fx.mul(a.amplitude, value);
+}
+
 function act(
   world: World,
+  runtime: PackRuntime,
   e: EnemyState,
   a: BehaviorAction,
   grid: CollisionGrid,
   context: CollisionContext,
+  notices: Notice[],
 ): void {
   const s = world.entities;
   const slot = s.slotOf(e.id);
@@ -173,13 +188,15 @@ function act(
       }
       return;
     case 'chase': {
-      const [dx] = toPlayer(world, e);
+      const [dx, dy] = toPlayer(world, e);
       if (distance(world, e) > a.range) {
         s.vx[slot] = 0;
         return;
       }
       if (dx !== 0) e.facing = dx < 0 ? -1 : 1;
       s.vx[slot] = dx === 0 ? 0 : e.facing * a.speed;
+      // Up and down too (ADR-0024): the same speed on each axis, no square roots.
+      if (a.axis === 'both') s.vy[slot] = dy === 0 ? 0 : dy < 0 ? -a.speed : a.speed;
       return;
     }
     case 'faceTarget': {
@@ -189,6 +206,40 @@ function act(
     }
     case 'setAnim':
       if (e.anim.name !== a.name) e.anim = { name: a.name, frame: 0, ticks: 0 };
+      return;
+    case 'flee': {
+      if (distance(world, e) > a.range) {
+        s.vx[slot] = 0;
+        return;
+      }
+      const [dx] = toPlayer(world, e);
+      if (dx !== 0) e.facing = dx < 0 ? 1 : -1;
+      s.vx[slot] = e.facing * a.speed;
+      return;
+    }
+    case 'jumpEvery': {
+      const elapsed = world.tick - e.stateSince;
+      if (
+        elapsed > 0 &&
+        elapsed % a.ticks === 0 &&
+        ((s.contact[slot] as number) & CONTACT_GROUNDED) !== 0
+      ) {
+        s.vy[slot] = -a.velocity;
+      }
+      return;
+    }
+    case 'bounce':
+      if (((s.contact[slot] as number) & CONTACT_GROUNDED) !== 0) s.vy[slot] = -a.velocity;
+      return;
+    case 'sineFloat': {
+      const k = (world.tick - e.stateSince) % a.periodTicks;
+      const next = k + 1 === a.periodTicks ? 0 : k + 1;
+      // Added, so that it bobs on top of a `chase` up and down (ADR-0024).
+      s.vy[slot] = (s.vy[slot] as number) + floatOffset(a, next) - floatOffset(a, k);
+      return;
+    }
+    case 'emit':
+      if (world.tick === e.stateSince) fireEvent(world, runtime, a.event, notices);
       return;
   }
 }
@@ -208,13 +259,23 @@ function active(world: World, runtime: PackRuntime, e: EnemyState): boolean {
  * The `behavior` system (ADR-0022): for each active enemy not knocked back, the first transition
  * that holds, then the state's actions; then its fall.
  */
-export function behaviorStep(world: World, runtime: PackRuntime, grid: CollisionGrid): void {
+export function behaviorStep(
+  world: World,
+  runtime: PackRuntime,
+  grid: CollisionGrid,
+  notices: Notice[],
+): void {
   if (world.enemies.length === 0) return;
   const context = enemyContext(world, runtime);
   const t = world.tick;
   for (const e of world.enemies) {
     if (!active(world, runtime, e)) continue;
     const def = defOf(runtime, e);
+    const s = world.entities;
+    const slot = s.slotOf(e.id);
+    // Without `fall` the vertical speed is the behavior's alone: 0 unless an action sets it
+    // (`sineFloat`, ADR-0024).
+    if (def.fall === undefined) s.vy[slot] = 0;
     if (t >= e.stunUntilTick) {
       const state = def.behavior.states[e.state];
       const next = state?.transitions.find((tr) => holds(world, runtime, e, tr.when));
@@ -222,14 +283,13 @@ export function behaviorStep(world: World, runtime: PackRuntime, grid: Collision
         e.state = next.to;
         e.stateSince = t;
       }
-      for (const a of def.behavior.states[e.state]?.actions ?? []) act(world, e, a, grid, context);
+      for (const a of def.behavior.states[e.state]?.actions ?? []) {
+        act(world, runtime, e, a, grid, context, notices);
+      }
     }
-    const s = world.entities;
-    const slot = s.slotOf(e.id);
-    s.vy[slot] =
-      def.fall === undefined
-        ? 0
-        : Math.min((s.vy[slot] as number) + def.fall.gravity, def.fall.maxFallSpeed);
+    if (def.fall !== undefined) {
+      s.vy[slot] = Math.min((s.vy[slot] as number) + def.fall.gravity, def.fall.maxFallSpeed);
+    }
   }
 }
 
@@ -308,6 +368,8 @@ export function combatStep(world: World, runtime: PackRuntime): void {
             ticks: -1,
           });
         }
+        // What it drops (ADR-0024), at its feet.
+        dropFrom(world, runtime, defOf(runtime, e), s.x[slot] as number, s.y[slot] as number);
         world.entities.destroy(e.id);
         world.enemies = world.enemies.filter((x) => x.id !== e.id);
       }

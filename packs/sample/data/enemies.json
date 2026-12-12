@@ -104,6 +104,158 @@
             ]
           }
         }
+      },
+      "drops": [
+        {
+          "itemId": "heart",
+          "chance": 0.3
+        }
+      ]
+    },
+    {
+      "id": "bat",
+      "hp": 1,
+      "damage": 15,
+      "collider": {
+        "w": 12,
+        "h": 10,
+        "ox": -6,
+        "oy": -13
+      },
+      "sprite": {
+        "atlas": "enemies",
+        "animations": {
+          "idle": {
+            "frames": [
+              {
+                "frame": "bat/hang",
+                "ticks": 60
+              }
+            ],
+            "loop": true
+          },
+          "fly": {
+            "frames": [
+              {
+                "frame": "bat/fly-0",
+                "ticks": 6
+              },
+              {
+                "frame": "bat/fly-1",
+                "ticks": 6
+              }
+            ],
+            "loop": true
+          }
+        }
+      },
+      "defeatEffect": {
+        "atlas": "effects",
+        "frames": [
+          {
+            "frame": "poof/0",
+            "ticks": 3
+          },
+          {
+            "frame": "poof/1",
+            "ticks": 4
+          },
+          {
+            "frame": "poof/2",
+            "ticks": 4
+          },
+          {
+            "frame": "poof/3",
+            "ticks": 4
+          }
+        ]
+      },
+      "drops": [
+        {
+          "itemId": "heart",
+          "chance": 0.3
+        }
+      ],
+      "behavior": {
+        "initial": "hang",
+        "states": {
+          "hang": {
+            "actions": [
+              {
+                "type": "idle"
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "playerWithin",
+                  "px": 128
+                },
+                "to": "fly"
+              }
+            ]
+          },
+          "fly": {
+            "actions": [
+              {
+                "type": "setAnim",
+                "name": "fly"
+              },
+              {
+                "type": "chase",
+                "speed": 0.6,
+                "range": 240,
+                "axis": "both"
+              },
+              {
+                "type": "sineFloat",
+                "amplitude": 4,
+                "periodTicks": 48,
+                "table": [
+                  0, 98, 181, 237, 256, 237, 181, 98, 0, -98, -181, -237, -256, -237, -181, -98
+                ]
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "hit"
+                },
+                "to": "retreat"
+              }
+            ]
+          },
+          "retreat": {
+            "actions": [
+              {
+                "type": "setAnim",
+                "name": "fly"
+              },
+              {
+                "type": "flee",
+                "speed": 1.2,
+                "range": 240
+              },
+              {
+                "type": "sineFloat",
+                "amplitude": 4,
+                "periodTicks": 48,
+                "table": [
+                  0, 98, 181, 237, 256, 237, 181, 98, 0, -98, -181, -237, -256, -237, -181, -98
+                ]
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "timer",
+                  "ticks": 40
+                },
+                "to": "fly"
+              }
+            ]
+          }
+        }
       }
     }
   ]

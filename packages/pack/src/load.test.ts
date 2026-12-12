@@ -1601,12 +1601,12 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
     );
   });
 
-  it('refuses steps of M3-4b, unknown ones, broken references, and enemies without the rules', async () => {
+  it('refuses steps of M3-4c, unknown ones, broken references, and enemies without the rules', async () => {
     const broken = structuredClone(BEETLE) as Json;
     broken.drops = [{ itemId: 'x', chance: 1 }];
     broken.behavior.initial = 'nowhere';
     broken.behavior.states.walk.actions.push(
-      { type: 'jumpEvery', ticks: 30, velocity: 3 },
+      { type: 'shootEvery', ticks: 30, projectile: 'seed', direction: 'facing' },
       { type: 'dance' },
     );
     broken.behavior.states.walk.transitions.push({
@@ -1628,20 +1628,174 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
     const issues = await issuesOf(files);
     expect(issues).toEqual(
       expect.arrayContaining([
-        'data/enemies.json#/enemies/0/drops: drops are not supported yet (M3-4b)',
+        'data/enemies.json#/enemies/0/drops/0/itemId: item "x" is not defined',
         'data/enemies.json#/enemies/0/sprite/animations: an "idle" animation is required',
         'data/enemies.json#/enemies/0/sprite/animations/walk/frames/0/frame: frame "missing" is not in atlas "people"',
         'data/enemies.json#/enemies/0/behavior/initial: state "nowhere" is not defined',
-        'data/enemies.json#/enemies/0/behavior/states/walk/actions/3/type: "jumpEvery" is not supported yet (M3-4b)',
+        'data/enemies.json#/enemies/0/behavior/states/walk/actions/3/type: "shootEvery" is not supported yet (M3-4c)',
         'data/enemies.json#/enemies/0/behavior/states/walk/actions/4/type: unknown action "dance"',
         'data/enemies.json#/enemies/0/behavior/states/walk/transitions/1/to: state "gone" is not defined',
-        'data/enemies.json#/enemies/0/behavior/states/walk/transitions/1/when/type: "flag" is not supported yet (M3-4b)',
         'data/enemies.json#/enemies/0/behavior/states/rush/actions/1/name: animation "idle" is not defined',
         'data/enemies.json#/enemies/0/behavior/states/rush/actions/2/name: animation "run" is not defined',
         'data/enemies.json#/enemies/0/behavior/states/rush/actions/3/speed: speed must be a number of px, 0 or more',
         'data/rules.json#/combat: rooms with enemies need rules.combat',
+        'data/rules.json#/drops: enemies with drops need rules.drops',
       ]),
     );
     expect(issues.some((i) => i.includes('enemy "ghost" is not in data/enemies.json'))).toBe(true);
+  });
+
+  describe('M3-4b (ADR-0024)', () => {
+    const DROP_RULES = {
+      gravity: 0.25,
+      maxFallSpeed: 4,
+      box: { w: 12, h: 10 },
+      lifetimeTicks: 480,
+      blinkTicks: 120,
+    };
+    /** The fixture with a heart item, named events and the given beetle changes. */
+    function withMore(change: (beetle: Json) => void, rulesChange?: (r: Json) => void): Files {
+      const beetle = structuredClone(BEETLE) as Json;
+      change(beetle);
+      const files = withEnemies([placed(16)], beetle);
+      const manifest = files['pack.json'] as Json;
+      manifest.files.items = 'data/items.json';
+      manifest.files.events = 'data/events.json';
+      files['data/items.json'] = {
+        items: [
+          {
+            id: 'heart',
+            name: 'Heart',
+            kind: 'consumable',
+            stack: 1,
+            heal: 30,
+            sprite: { atlas: 'people', frame: 'runner-idle' },
+          },
+        ],
+      };
+      files['data/events.json'] = {
+        events: { awake: { actions: [{ setFlag: 'awake' }, { giveItem: 'heart' }] } },
+      };
+      edit(files, 'data/rules.json', (r) => {
+        r.drops = DROP_RULES;
+        rulesChange?.(r);
+      });
+      return files;
+    }
+
+    it('reads the new steps, the flag condition, drops, heal items, named events and drop rules', async () => {
+      const files = withMore((b) => {
+        b.drops = [{ itemId: 'heart', chance: 0.3 }];
+        b.behavior.states.walk.actions.push(
+          { type: 'flee', speed: 1, range: 48 },
+          { type: 'jumpEvery', ticks: 30, velocity: 3 },
+          { type: 'bounce', velocity: 2 },
+          { type: 'sineFloat', amplitude: 6, periodTicks: 64, table: [0, 256, 0, -256] },
+          { type: 'emit', event: 'awake' },
+        );
+        b.behavior.states.rush.actions.push({ type: 'chase', speed: 1, range: 64, axis: 'both' });
+        b.behavior.states.walk.transitions.push({
+          when: { type: 'flag', key: 'alarm', equals: 2 },
+          to: 'rush',
+        });
+      });
+      const { runtime } = await loadPack(memoryFetch(files), BASE);
+      const beetle = runtime.enemies?.beetle;
+      expect(beetle?.behavior.states.walk?.actions.slice(-5)).toEqual([
+        { type: 'flee', speed: 256, range: 48 },
+        { type: 'jumpEvery', ticks: 30, velocity: 768 },
+        { type: 'bounce', velocity: 512 },
+        { type: 'sineFloat', amplitude: 6 * 256, periodTicks: 64, table: [0, 256, 0, -256] },
+        { type: 'emit', event: 'awake' },
+      ]);
+      expect(beetle?.behavior.states.rush?.actions.at(-1)).toEqual({
+        type: 'chase',
+        speed: 256,
+        range: 64,
+        axis: 'both',
+      });
+      expect(beetle?.behavior.states.rush?.actions[0]).not.toHaveProperty('axis');
+      expect(beetle?.behavior.states.walk?.transitions.at(-1)).toEqual({
+        when: { type: 'flag', key: 'alarm', equals: 2 },
+        to: 'rush',
+      });
+      // 0.3 of 65536, rounded.
+      expect(beetle?.drops).toEqual([{ itemId: 'heart', chance: 19661 }]);
+      expect(runtime.items?.heart?.heal).toBe(30);
+      expect(runtime.events).toEqual({
+        awake: { conditions: [], actions: [{ setFlag: 'awake' }, { giveItem: 'heart' }] },
+      });
+      expect(runtime.rules.drops).toEqual({
+        gravity: 64,
+        maxFallSpeed: 1024,
+        box: { w: 12 * 256, h: 10 * 256 },
+        lifetimeTicks: 480,
+        blinkTicks: 120,
+      });
+    });
+
+    it('refuses a bad table or period, an unknown event, a bad flag, a bad chance, heal without HP, missing rules', async () => {
+      const files = withMore(
+        (b) => {
+          b.drops = [{ itemId: 'heart', chance: 1.5 }];
+          b.behavior.states.walk.actions.push(
+            { type: 'sineFloat', amplitude: 6, periodTicks: 0, table: [0, 300] },
+            { type: 'emit', event: 'asleep' },
+            { type: 'jumpEvery', ticks: 0, velocity: 3 },
+          );
+          b.behavior.states.walk.transitions.push({
+            when: { type: 'flag', key: '', equals: 'yes' },
+            to: 'rush',
+          });
+        },
+        (r) => {
+          delete r.drops;
+        },
+      );
+      expect(await issuesOf(files)).toEqual(
+        expect.arrayContaining([
+          'data/enemies.json#/enemies/0/drops/0/chance: Too big: expected number to be <=1',
+        ]),
+      );
+      const ok = withMore((b) => {
+        b.drops = [{ itemId: 'heart', chance: 1 }];
+        b.behavior.states.walk.actions.push(
+          { type: 'sineFloat', amplitude: 6, periodTicks: 0, table: [0, 300] },
+          { type: 'emit', event: 'asleep' },
+          { type: 'jumpEvery', ticks: 0, velocity: 3 },
+        );
+        b.behavior.states.walk.transitions.push({
+          when: { type: 'flag', key: '', equals: 'yes' },
+          to: 'rush',
+        });
+      });
+      edit(ok, 'data/rules.json', (r) => {
+        delete r.drops;
+      });
+      const at = 'data/enemies.json#/enemies/0/behavior/states/walk';
+      expect(await issuesOf(ok)).toEqual(
+        expect.arrayContaining([
+          `${at}/actions/3/periodTicks: periodTicks must be a whole number of ticks, 1 or more`,
+          `${at}/actions/3/table: table must be 2 or more whole numbers from -256 to 256 (one period)`,
+          `${at}/actions/4/event: event "asleep" is not in events.json`,
+          `${at}/actions/5/ticks: ticks must be a whole number of ticks, 1 or more`,
+          `${at}/transitions/1/when/key: key must be a flag name`,
+          `${at}/transitions/1/when/equals: equals must be true, false or a whole number`,
+          'data/rules.json#/drops: enemies with drops need rules.drops',
+        ]),
+      );
+      // Heal needs HP; an event's items must exist.
+      const noHp = withMore(() => {});
+      edit(noHp, 'data/rules.json', (r) => {
+        delete r.hp;
+      });
+      noHp['data/events.json'] = { events: { awake: { actions: [{ giveItem: 'gem' }] } } };
+      expect(await issuesOf(noHp)).toEqual(
+        expect.arrayContaining([
+          'data/items.json#/items/0/heal: heal needs rules.hp',
+          'data/events.json#/events/awake/actions/0/giveItem: item "gem" is not defined',
+        ]),
+      );
+    });
   });
 });

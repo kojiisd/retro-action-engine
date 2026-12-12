@@ -4,7 +4,8 @@ import { flagSet } from './blocking';
 import { bodyRect, type Notice } from './gimmicks';
 import { giveItem, takeItem } from './items';
 
-function holds(world: World, condition: EventCondition): boolean {
+/** Whether an event condition holds (ADR-0021); also used by enemies' `flag` (ADR-0024). */
+export function eventConditionHolds(world: World, condition: EventCondition): boolean {
   if ('flag' in condition) {
     const value = world.flags[condition.flag] ?? false;
     return typeof condition.is === 'boolean'
@@ -27,6 +28,18 @@ function run(world: World, runtime: PackRuntime, action: EventAction, notices: N
   }
 }
 
+/** Fires a named event (ADR-0024): its actions in order, when all its conditions hold. */
+export function fireEvent(
+  world: World,
+  runtime: PackRuntime,
+  name: string,
+  notices: Notice[],
+): void {
+  const event = runtime.events?.[name];
+  if (event === undefined || !event.conditions.every((c) => eventConditionHolds(world, c))) return;
+  for (const action of event.actions) run(world, runtime, action, notices);
+}
+
 /**
  * The `events` system (ADR-0021): event zones of the room, in their order. A zone fires on the
  * tick the body goes in (`onZoneEnter`) or out (`onZoneExit`), when all its conditions hold.
@@ -46,7 +59,7 @@ export function eventStep(world: World, runtime: PackRuntime, notices: Notice[])
     if (now) inside.push(index);
     const was = world.zonesInside.includes(index);
     const fires = zone.trigger === 'onZoneEnter' ? now && !was : was && !now;
-    if (fires && zone.conditions.every((c) => holds(world, c))) {
+    if (fires && zone.conditions.every((c) => eventConditionHolds(world, c))) {
       for (const action of zone.actions) run(world, runtime, action, notices);
     }
   });

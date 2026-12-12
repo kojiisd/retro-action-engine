@@ -37,6 +37,7 @@ pack-root/
 │  ├─ enemies.json
 │  ├─ items.json
 │  ├─ gimmicks.json
+│  ├─ events.json
 │  ├─ rules.json
 │  ├─ feel.json
 │  ├─ input.json
@@ -90,6 +91,7 @@ pack-root/
     "enemies": "data/enemies.json",
     "items": "data/items.json",
     "gimmicks": "data/gimmicks.json",
+    "events": "data/events.json",
     "rules": "data/rules.json",
     "feel": "data/feel.json",
     "input": "data/input.json",
@@ -186,13 +188,13 @@ interface EnemyDef {
   collider: Box;
   sprite: { atlas: string; animations: Record<string, AnimationDef> };
   behavior: BehaviorSpec;         // ADR-0005
-  drops?: Array<{ itemId: string; chance: number }>; // chance は 0..1。World.rng で判定（M3-4b。M3-4a では拒否）
+  drops?: Array<{ itemId: string; chance: number }>; // chance は 0 より大きく 1 以下。倒れたときに上から順に World.rng で判定し、最初に当たった 1 つを落とす（M3-4b、ADR-0024）
   fall?: { gravity: number; maxFallSpeed: number };  // px/tick。無ければ落ちない（ADR-0022。`gravity: boolean` から変えた）
   defeatEffect?: { atlas: string; frames: Array<{ frame: string; ticks: number }> }; // 倒したときに足元に出す演出（ADR-0022 の改訂）。無ければ何も出さず消える
 }
 ```
 
-`sprite.animations` には `idle` が要る（ほかは `setAnim` で切り替える）。M3-4a（ADR-0022）で動く Primitive は `idle`、`patrol`、`turnAtEdge`、`turnAtWall`、`chase`、`faceTarget`、`setAnim`、Condition は `always`、`playerWithin`、`playerBeyond`、`timer`、`onGround`、`touchingWall`、`hit`、`hpBelow`、`not`、`all`、`any`。ほかは M3-4b で、いまは読み込み時に拒否する。距離は体の中心どうしの横と縦の差の大きい方（px）。
+`sprite.animations` には `idle` が要る（ほかは `setAnim` で切り替える）。M3-4b（ADR-0024）の時点で動かないのは `shootEvery`（M3-4c）だけで、読み込み時に拒否する。距離は体の中心どうしの横と縦の差の大きい方（px）。`drops` を持つ敵がいるパックは `rules.json` の `drops` が要る。
 
 Primitive と Condition の一覧（エンジン同梱。追加時は本書と ADR-0005 を更新する）:
 
@@ -202,15 +204,15 @@ Primitive と Condition の一覧（エンジン同梱。追加時は本書と A
 | `patrol` | `speed` | 向いている方向へ移動 |
 | `turnAtEdge` | なし | 足元の先に床が無ければ反転 |
 | `turnAtWall` | なし | 壁に当たったら反転 |
-| `chase` | `speed`, `range` | 範囲内のプレイヤーへ水平移動 |
-| `flee` | `speed`, `range` | 範囲内のプレイヤーから離れる |
-| `jumpEvery` | `ticks`, `velocity` | 周期的にジャンプ |
-| `shootEvery` | `ticks`, `projectile`, `direction: "facing" \| "player"` | 周期的に弾を出す |
-| `sineFloat` | `amplitude`, `periodTicks`, `table` | 整数テーブルで上下動 |
+| `chase` | `speed`, `range`, `axis?: "x" \| "both"` | 範囲内のプレイヤーへ水平移動。`both` は縦にも同じ速さで寄る（落ちない敵向け。ADR-0024） |
+| `flee` | `speed`, `range` | 範囲内のプレイヤーから横に離れる。範囲の外では止まる |
+| `jumpEvery` | `ticks`, `velocity` | 状態に入ってからの経過が `ticks` の倍数（0 を除く）で、地面にいればジャンプ |
+| `shootEvery` | `ticks`, `projectile`, `direction: "facing" \| "player"` | 周期的に弾を出す（M3-4c） |
+| `sineFloat` | `amplitude`, `periodTicks`, `table` | 上下にゆれる。`table` は 1 周期を等分した -256〜256 の整数（256 が `amplitude` の 1 倍、2 個以上）。縦の速さに足す（`chase` の `both` に重ねられる） |
 | `bounce` | `velocity` | 着地で跳ねる |
 | `faceTarget` | なし | プレイヤーの方を向く |
 | `setAnim` | `name` | アニメーション切替 |
-| `emit` | `event` | イベント発火 |
+| `emit` | `event` | `events.json` の名前のついたイベントを起こす。状態に入った tick だけ |
 
 | Condition | パラメータ |
 | --- | --- |
@@ -219,7 +221,7 @@ Primitive と Condition の一覧（エンジン同梱。追加時は本書と A
 | `hpBelow` | `ratio` |
 | `timer` | `ticks`（状態に入ってからの経過） |
 | `onGround` / `touchingWall` / `hit` | なし |
-| `flag` | `key`, `equals` |
+| `flag` | `key`, `equals`（真偽値か整数。比べ方はゾーンのイベントの条件と同じ） |
 | `not` / `all` / `any` | 入れ子 |
 
 ```json
@@ -257,6 +259,7 @@ interface ItemDef {
   kind: 'key' | 'consumable' | 'equipment' | 'upgrade';
   grants?: string[];        // 所持中に付与する能力タグ
   effect?: { heal?: number; hpMaxDelta?: number }; // 使うアイテムと一緒に読む（M3-3 では読み込み時に拒否、ADR-0021）
+  heal?: number;            // 拾うとすぐ使い、操作中のキャラクターの HP がこの分だけ増える。所持品には入らない（敵のドロップ向け。rules.hp が要る。ADR-0024）
   stack: number;            // 最大所持数
   sprite: { atlas: string; frame: string };
   revealsMap?: boolean;     // 持っていると、すべての部屋の行っていない画面も地図に見える（M3-6b、ADR-0020）
@@ -330,6 +333,25 @@ interface ItemDef {
 ```
 
 `combat`（M3-4、ADR-0022）は剣のダメージと、当たったときの無敵、操作できない時間、はじかれる速さ（px/tick）。敵を置くパックは `combat` と `hp` が要る。
+
+`drops`（M3-4b、ADR-0024）は、倒した敵が落としたものの落ち方と残り方。`drops` を持つ敵がいるパックに要る。
+
+```json
+"drops": { "gravity": 0.25, "maxFallSpeed": 4, "box": { "w": 12, "h": 10 }, "lifetimeTicks": 480, "blinkTicks": 120 }
+```
+
+- 落ちたものは敵の足元の中央に出て、`gravity`（px/tick²）で `maxFallSpeed` まで落ち、床で止まる。当たり判定は足元の中央に立つ `box`（px）。
+- 体の箱が重なると拾う。`lifetimeTicks` で消え、最後の `blinkTicks` の間は点滅する。部屋に入ると消える。
+
+### 4.5a `events.json`（任意、M3-4b、ADR-0024）
+
+名前のついたイベント。敵の `emit` が起こす。条件と動作の形は部屋のイベントゾーン（5.4、ADR-0021）と同じ。
+
+```json
+{ "events": { "batAwake": { "conditions": [{ "flag": "alarm", "is": true }], "actions": [{ "setFlag": "bat:awake" }] } } }
+```
+
+- `conditions` は省略できる（無条件）。`actions` は 1 つ以上。名前の無いイベントを `emit` すると読み込み時に拒否する。
 
 `inventory.scope` は M3-3 では `shared` だけを読む（`perCharacter` は M3-5）。`gating.subject`（無ければ `active`）は、仕掛けと出口の能力タグの条件を、操作中のキャラクター（`active`）か倒れていないメンバーのだれか（`anyInParty`）の有効なタグで判定する。有効なタグはキャラクターのタグと、持っているアイテムの `grants`（ADR-0021）。
 

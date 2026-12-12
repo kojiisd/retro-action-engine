@@ -3,5 +3,6 @@
   "char.diver": "ミナモ",
   "item.pickaxe": "つるはし",
   "item.map": "ちず",
-  "title": "2D Retro Sample"
+  "title": "2D Retro Sample",
+  "item.heart": "いのち"
 }

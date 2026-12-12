@@ -3,6 +3,7 @@ import type { PackRuntime } from '../runtime/pack';
 import type { World } from '../world/world';
 import { resolveAnimation } from './anim';
 import { flagSet } from './blocking';
+import { dropVisible } from './drops';
 import { defOf, enemyRect, pxRect } from './enemies';
 import { gimmickShown } from './gimmicks';
 import { attackHitbox } from './hitbox';
@@ -201,8 +202,27 @@ function enemyOutput(
       teleported: true,
     });
   }
+  // What beaten enemies dropped, after the effects (ADR-0024). Each blinks before it goes.
+  for (const d of world.drops) {
+    const sprite = runtime.items?.[d.itemId]?.sprite;
+    if (sprite === undefined) continue;
+    sprites.push({
+      id: DROP_ID_BASE - d.seq,
+      atlas: sprite.atlas,
+      frame: sprite.frame,
+      x: toPxFloor(d.x),
+      y: toPxFloor(d.y),
+      flipX: false,
+      depth: 0,
+      visible: dropVisible(world, runtime, d),
+      teleported,
+    });
+  }
   return { sprites, colliders };
 }
+
+/** Sprite ids of drops: `DROP_ID_BASE - seq`, apart from effects and gimmicks. */
+const DROP_ID_BASE = -2_000_000;
 
 /** Sprite ids of effects: `EFFECT_ID_BASE - seq`, apart from gimmicks (`-1 - index`). */
 const EFFECT_ID_BASE = -1_000_000;

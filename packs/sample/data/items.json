@@ -21,6 +21,17 @@
         "frame": "items/map"
       },
       "revealsMap": true
+    },
+    {
+      "id": "heart",
+      "name": "@strings:item.heart",
+      "kind": "consumable",
+      "stack": 1,
+      "sprite": {
+        "atlas": "objects",
+        "frame": "items/heart"
+      },
+      "heal": 30
     }
   ]
 }

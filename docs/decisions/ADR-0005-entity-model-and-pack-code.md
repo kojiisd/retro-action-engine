@@ -49,7 +49,7 @@
    }
    ```
 
-   Primitive（エンジン同梱）: `idle`, `patrol{speed}`, `turnAtEdge`, `turnAtWall`, `chase{speed, range}`, `flee{speed, range}`, `jumpEvery{ticks, velocity}`, `shootEvery{ticks, projectile, direction}`, `sineFloat{amplitude, periodTicks, table}`, `bounce{velocity}`, `faceTarget`, `setAnim{name}`, `emit{event}`。
+   Primitive（エンジン同梱）: `idle`, `patrol{speed}`, `turnAtEdge`, `turnAtWall`, `chase{speed, range, axis?}`（`axis: "both"` は ADR-0024）, `flee{speed, range}`, `jumpEvery{ticks, velocity}`, `shootEvery{ticks, projectile, direction}`, `sineFloat{amplitude, periodTicks, table}`, `bounce{velocity}`, `faceTarget`, `setAnim{name}`, `emit{event}`。
    Condition（tagged union）: `playerWithin{px}`, `playerBeyond{px}`, `hpBelow{ratio}`, `timer{ticks}`, `onGround`, `touchingWall`, `hit`, `flag{key, equals}`, `always`, `not{...}`, `all[...]`, `any[...]`。
    文字列 DSL は採用しない。zod で検証でき、決定論的に評価できる形に限定する。
 

@@ -89,6 +89,18 @@ export interface RulesDef {
   readonly gating?: { readonly subject: 'active' | 'anyInParty' };
   /** ADR-0022 (M3-4). Needed by packs with enemies. */
   readonly combat?: CombatRules;
+  /** What beaten enemies drop (ADR-0024). Needed by packs with enemy `drops`. */
+  readonly drops?: DropRules;
+}
+
+/** `rules.drops` (ADR-0024): Fx per tick, Fx for the box, ticks for the times. */
+export interface DropRules {
+  readonly gravity: Fx;
+  readonly maxFallSpeed: Fx;
+  readonly box: { readonly w: Fx; readonly h: Fx };
+  readonly lifetimeTicks: number;
+  /** The last ticks of the lifetime, when it blinks. */
+  readonly blinkTicks: number;
 }
 
 /** An item (docs/pack-spec.md 4.3, ADR-0021). The inventory is shared by the party. */
@@ -104,6 +116,11 @@ export interface ItemDef {
   readonly sprite?: { readonly atlas: string; readonly frame: string };
   /** While held, the map shows the screens not visited too, in every room (ADR-0020, M3-6b). */
   readonly revealsMap?: boolean;
+  /**
+   * HP the active character gains on picking it up (ADR-0024). Such an item is used at once and
+   * never held.
+   */
+  readonly heal?: number;
 }
 
 /** One step of an enemy's state (ADR-0005, ADR-0022). Speeds in Fx per tick, distances in px. */
@@ -112,9 +129,28 @@ export type BehaviorAction =
   | { readonly type: 'patrol'; readonly speed: Fx }
   | { readonly type: 'turnAtEdge' }
   | { readonly type: 'turnAtWall' }
-  | { readonly type: 'chase'; readonly speed: Fx; readonly range: number }
+  /** `axis: 'both'` (ADR-0024) also moves up and down: for enemies that do not fall. */
+  | {
+      readonly type: 'chase';
+      readonly speed: Fx;
+      readonly range: number;
+      readonly axis?: 'x' | 'both';
+    }
   | { readonly type: 'faceTarget' }
-  | { readonly type: 'setAnim'; readonly name: string };
+  | { readonly type: 'setAnim'; readonly name: string }
+  // ADR-0024 (M3-4b)
+  | { readonly type: 'flee'; readonly speed: Fx; readonly range: number }
+  | { readonly type: 'jumpEvery'; readonly ticks: number; readonly velocity: Fx }
+  | { readonly type: 'bounce'; readonly velocity: Fx }
+  /** `table`: one period, -256..256 for -1..1 times `amplitude`. Adds to the vertical speed. */
+  | {
+      readonly type: 'sineFloat';
+      readonly amplitude: Fx;
+      readonly periodTicks: number;
+      readonly table: readonly number[];
+    }
+  /** Fires a named event of `events.json`, on the tick the state is entered. */
+  | { readonly type: 'emit'; readonly event: string };
 
 /** When an enemy moves to another state (ADR-0005, ADR-0022). */
 export type BehaviorCondition =
@@ -127,6 +163,8 @@ export type BehaviorCondition =
   | { readonly type: 'hit' }
   /** HP below `permille` thousandths of the maximum. */
   | { readonly type: 'hpBelow'; readonly permille: number }
+  /** ADR-0024: a flag equals a value, compared as event conditions do (ADR-0021). */
+  | { readonly type: 'flag'; readonly key: string; readonly equals: boolean | number }
   | { readonly type: 'not'; readonly condition: BehaviorCondition }
   | { readonly type: 'all'; readonly conditions: readonly BehaviorCondition[] }
   | { readonly type: 'any'; readonly conditions: readonly BehaviorCondition[] };
@@ -160,6 +198,11 @@ export interface EnemyDef {
   readonly behavior: BehaviorSpec;
   /** Falls with this gravity, Fx per tick; without it the enemy does not fall. */
   readonly fall?: { readonly gravity: Fx; readonly maxFallSpeed: Fx };
+  /**
+   * Tried in order when beaten (ADR-0024); the first that comes up is dropped. `chance` out of
+   * 65536.
+   */
+  readonly drops?: ReadonlyArray<{ readonly itemId: string; readonly chance: number }>;
   /** Shown at its feet when beaten, once through (ADR-0022 revision); none: it just vanishes. */
   readonly defeatEffect?: {
     readonly atlas: string;
@@ -224,6 +267,12 @@ export type EventAction =
   | { readonly setFlag: string; readonly value?: boolean | number }
   | { readonly giveItem: string; readonly count?: number }
   | { readonly takeItem: string; readonly count?: number };
+
+/** A named event (`events.json`, ADR-0024), fired by an enemy's `emit`. */
+export interface NamedEvent {
+  readonly conditions: readonly EventCondition[];
+  readonly actions: readonly EventAction[];
+}
 
 /** An event zone (`zones` layer, class `event`; ADR-0021). */
 export interface EventZone {
@@ -354,6 +403,8 @@ export interface PackRuntime {
   readonly items?: Readonly<Record<string, ItemDef>>;
   /** Enemies by id (ADR-0022). */
   readonly enemies?: Readonly<Record<string, EnemyDef>>;
+  /** Named events by name (ADR-0024). */
+  readonly events?: Readonly<Record<string, NamedEvent>>;
   readonly feel: Readonly<Record<string, FeelProfile>>;
   readonly rules: RulesDef;
   /** Room changes (ADR-0018). Without it: `cut` with no stop. */

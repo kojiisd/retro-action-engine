@@ -4,6 +4,7 @@ import type {
   CharacterDef,
   FeelProfile,
   ItemDef,
+  NamedEvent,
   PackRuntime,
   RoomData,
   UiDef,
@@ -11,7 +12,7 @@ import type {
 } from '@retro-action-engine/core';
 import type { z } from 'zod';
 import { convertMotion, convertProfile, toFx } from './convert';
-import { convertCombat, convertEnemies } from './enemies';
+import { convertCombat, convertDropRules, convertEnemies } from './enemies';
 import { IssueList, PackLoadError, zodIssues } from './errors';
 import { checkGimmickDefs, placeGimmicks } from './gimmicks';
 import { PathError, packUrl, resolvePackPath } from './paths';
@@ -20,6 +21,7 @@ import {
   cameraSchema,
   charactersSchema,
   enemiesSchema,
+  eventsSchema,
   feelSchema,
   gimmicksSchema,
   inputSchema,
@@ -143,6 +145,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     items: f.items === undefined ? undefined : path(f.items, ['items']),
     gimmicks: f.gimmicks === undefined ? undefined : path(f.gimmicks, ['gimmicks']),
     enemies: f.enemies === undefined ? undefined : path(f.enemies, ['enemies']),
+    events: f.events === undefined ? undefined : path(f.events, ['events']),
     credits: resolve('pack.json', manifest.credits, ['credits']),
   };
   const stringFiles = Object.entries(f.strings ?? {}).map(
@@ -157,7 +160,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
 
   const readParsed = async <S extends z.ZodType>(file: string | undefined, schema: S) =>
     file === undefined ? undefined : parse(file, schema, await read(file));
-  const [characters, rules, feel, input, camera, ui, items, gimmicks, enemies, credits] =
+  const [characters, rules, feel, input, camera, ui, items, gimmicks, enemies, events, credits] =
     await Promise.all([
       readParsed(files.characters, charactersSchema),
       readParsed(files.rules, rulesSchema),
@@ -168,6 +171,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
       readParsed(files.items, itemsSchema),
       readParsed(files.gimmicks, gimmicksSchema),
       readParsed(files.enemies, enemiesSchema),
+      readParsed(files.events, eventsSchema),
       files.credits === undefined ? undefined : read(files.credits),
     ]);
   void credits;
@@ -354,6 +358,10 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
           `frame "${item.sprite.frame}" is not in atlas "${item.sprite.atlas}"`,
         );
       }
+      // HP comes from rules.hp (ADR-0024).
+      if (item.heal !== undefined && rules.hp === undefined) {
+        issues.error(file, [...where, 'heal'], 'heal needs rules.hp');
+      }
       itemDefs[item.id] = {
         id: item.id,
         name: item.name,
@@ -362,6 +370,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
         stack: item.stack,
         sprite: item.sprite,
         ...(item.revealsMap === true ? { revealsMap: true } : {}),
+        ...(item.heal === undefined ? {} : { heal: item.heal }),
       };
     });
   }
@@ -412,10 +421,35 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     }
   }
 
+  // ---- named events (ADR-0024) ----
+  const eventDefs: Record<string, NamedEvent> = {};
+  if (events !== undefined && files.events !== undefined) {
+    const file = files.events;
+    for (const [name, event] of Object.entries(events.events)) {
+      const check = (id: string, where: ReadonlyArray<string | number>) => {
+        if (itemDefs[id] === undefined) {
+          issues.error(file, ['events', name, ...where], `item "${id}" is not defined`);
+        }
+      };
+      event.conditions.forEach((c, i) => {
+        if ('hasItem' in c) check(c.hasItem, ['conditions', i, 'hasItem']);
+        if ('notItem' in c) check(c.notItem, ['conditions', i, 'notItem']);
+      });
+      event.actions.forEach((a, i) => {
+        if ('giveItem' in a) check(a.giveItem, ['actions', i, 'giveItem']);
+        if ('takeItem' in a) check(a.takeItem, ['actions', i, 'takeItem']);
+      });
+      eventDefs[name] = { conditions: event.conditions, actions: event.actions };
+    }
+  }
+
   // ---- enemies (ADR-0022) ----
   const enemyDefs =
     enemies !== undefined && files.enemies !== undefined
-      ? convertEnemies(enemies.enemies, files.enemies, framesOf, issues)
+      ? convertEnemies(enemies.enemies, files.enemies, framesOf, issues, {
+          events: new Set(Object.keys(eventDefs)),
+          items: new Set(Object.keys(itemDefs)),
+        })
       : {};
   let roomsWithEnemies = 0;
   for (const [roomId, room] of Object.entries(rooms)) {
@@ -562,6 +596,10 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
   }
   if (roomsWithEnemies > 0 && rules.hp === undefined) {
     issues.error(files.rules as string, ['hp'], 'rooms with enemies need rules.hp');
+  }
+  // What enemies drop falls and goes by the rules' numbers (ADR-0024).
+  if (Object.values(enemyDefs).some((e) => e.drops !== undefined) && rules.drops === undefined) {
+    issues.error(files.rules as string, ['drops'], 'enemies with drops need rules.drops');
   }
   // Items held per character come with saves (M3-5); the party shares them (ADR-0021).
   if (rules.inventory?.scope === 'perCharacter') {
@@ -730,9 +768,11 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
       ...(rules.hazards === undefined ? {} : { hazards: rules.hazards }),
       ...(rules.gating === undefined ? {} : { gating: rules.gating }),
       ...(rules.combat === undefined ? {} : { combat: convertCombat(rules.combat) }),
+      ...(rules.drops === undefined ? {} : { drops: convertDropRules(rules.drops) }),
     },
     ...(items === undefined ? {} : { items: itemDefs }),
     ...(enemies === undefined ? {} : { enemies: enemyDefs }),
+    ...(events === undefined ? {} : { events: eventDefs }),
     ...(camera?.roomTransition === undefined ? {} : { roomTransition: camera.roomTransition }),
     ...(camera === undefined ? {} : { camera: cameraDef(camera) }),
     ...(stringFiles.length === 0 ? {} : { strings }),

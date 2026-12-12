@@ -49,5 +49,15 @@
         "y": 1.0
       }
     }
+  },
+  "drops": {
+    "gravity": 0.25,
+    "maxFallSpeed": 4,
+    "box": {
+      "w": 12,
+      "h": 10
+    },
+    "lifetimeTicks": 480,
+    "blinkTicks": 120
   }
 }

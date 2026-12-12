@@ -3,5 +3,6 @@
   "char.diver": "Minamo",
   "item.pickaxe": "Pickaxe",
   "item.map": "Map",
-  "title": "2D Retro Sample"
+  "title": "2D Retro Sample",
+  "item.heart": "Heart"
 }

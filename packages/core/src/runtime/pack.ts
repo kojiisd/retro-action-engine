@@ -160,6 +160,11 @@ export interface EnemyDef {
   readonly behavior: BehaviorSpec;
   /** Falls with this gravity, Fx per tick; without it the enemy does not fall. */
   readonly fall?: { readonly gravity: Fx; readonly maxFallSpeed: Fx };
+  /** Shown at its feet when beaten, once through (ADR-0022 revision); none: it just vanishes. */
+  readonly defeatEffect?: {
+    readonly atlas: string;
+    readonly frames: ReadonlyArray<{ readonly frame: string; readonly ticks: number }>;
+  };
 }
 
 /** An enemy placed in a room (`entities` layer, class `enemy`): its feet, Fx. */

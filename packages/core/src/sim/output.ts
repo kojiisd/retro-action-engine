@@ -184,5 +184,25 @@ function enemyOutput(
       flash: world.tick < e.invulnUntilTick && ((world.tick >> 1) & 1) === 0,
     });
   }
+  // The effects of beaten enemies, after them (ADR-0022 revision). They do not move.
+  for (const f of world.effects) {
+    const effect = runtime.enemies?.[f.enemyId]?.defeatEffect;
+    const frame = effect?.frames[f.frame];
+    if (effect === undefined || frame === undefined) continue;
+    sprites.push({
+      id: EFFECT_ID_BASE - f.seq,
+      atlas: effect.atlas,
+      frame: frame.frame,
+      x: toPxFloor(f.x),
+      y: toPxFloor(f.y),
+      flipX: false,
+      depth: 0,
+      visible: true,
+      teleported: true,
+    });
+  }
   return { sprites, colliders };
 }
+
+/** Sprite ids of effects: `EFFECT_ID_BASE - seq`, apart from gimmicks (`-1 - index`). */
+const EFFECT_ID_BASE = -1_000_000;

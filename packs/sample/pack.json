@@ -27,6 +27,7 @@
       "characters": "atlases/characters.json",
       "objects": "atlases/objects.json",
       "enemies": "atlases/enemies.json",
+      "effects": "atlases/effects.json",
       "title": "atlases/title.json"
     },
     "characters": "data/characters.json",

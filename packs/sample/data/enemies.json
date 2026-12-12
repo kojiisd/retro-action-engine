@@ -32,6 +32,27 @@
         "gravity": 0.25,
         "maxFallSpeed": 4
       },
+      "defeatEffect": {
+        "atlas": "effects",
+        "frames": [
+          {
+            "frame": "poof/0",
+            "ticks": 3
+          },
+          {
+            "frame": "poof/1",
+            "ticks": 4
+          },
+          {
+            "frame": "poof/2",
+            "ticks": 4
+          },
+          {
+            "frame": "poof/3",
+            "ticks": 4
+          }
+        ]
+      },
       "behavior": {
         "initial": "walk",
         "states": {

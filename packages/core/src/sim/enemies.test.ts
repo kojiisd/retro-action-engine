@@ -337,6 +337,86 @@ describe('hits (ADR-0022)', () => {
   });
 });
 
+describe('defeat effect (ADR-0022 revision)', () => {
+  const stay = {
+    initial: 'stay',
+    states: { stay: { actions: [{ type: 'idle' as const }], transitions: [] } },
+  };
+  const POOF = {
+    atlas: 'fx',
+    frames: [
+      { frame: 'poof-0', ticks: 2 },
+      { frame: 'poof-1', ticks: 3 },
+      { frame: 'poof-2', ticks: 1 },
+    ],
+  };
+  /** Beats the fixture's enemy with swings; returns the outputs from the beating swing on. */
+  const beat = (world: World, runtime: PackRuntime): StepOutput[] => {
+    world.controller.invulnUntilTick = world.tick + 10_000;
+    const slot = () => world.entities.slotOf((world.enemies[0] as { id: number }).id);
+    const x0 = world.entities.x[slot()] as number;
+    const outs: StepOutput[] = [];
+    while (world.enemies.length > 0) {
+      world.entities.x[slot()] = x0;
+      for (const frame of script().tap('attack').build(20)) {
+        const out = step(world, frame, runtime);
+        if (world.enemies.length === 0 || outs.length > 0) outs.push(out);
+      }
+    }
+    return outs;
+  };
+  const effectFrames = (outs: readonly StepOutput[]) =>
+    outs.map((o) => o.render.sprites.find((s) => s.atlas === 'fx')?.frame ?? '-');
+
+  it('puts the effect at its feet: each frame for its ticks, then it is gone', () => {
+    const runtime = runtimeOf([at(4)], { enemy: { behavior: stay, defeatEffect: POOF } });
+    const world = start(runtime);
+    const x = enemyX(world) as number;
+    const outs = beat(world, runtime);
+    const expected = POOF.frames.flatMap((f) => Array.from({ length: f.ticks }, () => f.frame));
+    expect(effectFrames(outs).slice(0, expected.length + 2)).toEqual([...expected, '-', '-']);
+    const first = outs[0]?.render.sprites.find((s) => s.atlas === 'fx');
+    expect(first).toMatchObject({
+      x: Math.floor(x / 256),
+      y: Math.floor(feetY / 256),
+      teleported: true,
+    });
+    expect(world.effects).toEqual([]);
+    expect(world.nextEffectSeq).toBe(1);
+  });
+
+  it('puts nothing for an enemy without one, and clears effects when the room is entered', () => {
+    const plain = runtimeOf([at(4)], { enemy: { behavior: stay } });
+    const world = start(plain);
+    expect(effectFrames(beat(world, plain)).every((f) => f === '-')).toBe(true);
+    expect(world.nextEffectSeq).toBe(0);
+
+    const runtime = runtimeOf([at(4)], { enemy: { behavior: stay, defeatEffect: POOF } });
+    const other = start(runtime);
+    beat(other, runtime);
+    // Beaten again on a fresh start, then everyone goes down before the effect is over.
+    const again = start(runtime);
+    again.controller.invulnUntilTick = again.tick + 10_000;
+    const slot = () => again.entities.slotOf((again.enemies[0] as { id: number }).id);
+    const x0 = again.entities.x[slot()] as number;
+    while (again.enemies.length > 0) {
+      again.entities.x[slot()] = x0;
+      run(
+        again,
+        runtime,
+        script()
+          .tap('attack')
+          .build(again.enemies[0]?.hp === 1 ? 4 : 20),
+      );
+    }
+    expect(again.effects.length).toBe(1);
+    again.party.hp = [0];
+    run(again, runtime, idle(1));
+    expect(again.effects).toEqual([]);
+    expect(again.enemies).toHaveLength(1);
+  });
+});
+
 describe('determinism (ADR-0022)', () => {
   it('a replay with enemies and hits gives the same hash every tick', () => {
     const runtime = runtimeOf([at(8), at(14, 1)]);

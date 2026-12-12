@@ -1561,6 +1561,7 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
     const beetle = runtime.enemies?.beetle;
     expect(beetle?.collider).toEqual({ w: 12 * 256, h: 10 * 256, ox: -6 * 256, oy: -10 * 256 });
     expect(beetle?.fall).toEqual({ gravity: 64, maxFallSpeed: 1024 });
+    expect(beetle?.defeatEffect).toBeUndefined();
     expect(beetle?.behavior.states.walk?.actions[0]).toEqual({ type: 'patrol', speed: 128 });
     expect(beetle?.behavior.states.rush?.transitions[0]?.when).toEqual({
       type: 'any',
@@ -1574,6 +1575,30 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
       player: { invulnTicks: 60, stunTicks: 12, knockback: { x: 384, y: 640 } },
       enemy: { invulnTicks: 12, stunTicks: 12, knockback: { x: 384, y: 256 } },
     });
+  });
+
+  it('reads the defeat effect, and refuses one with an unknown atlas or frame (ADR-0022 revision)', async () => {
+    const poof = { atlas: 'people', frames: [{ frame: 'runner-idle', ticks: 3 }] };
+    const { runtime } = await loadPack(
+      memoryFetch(withEnemies([placed(16)], { ...BEETLE, defeatEffect: poof })),
+      BASE,
+    );
+    expect(runtime.enemies?.beetle?.defeatEffect).toEqual(poof);
+    const badAtlas = await issuesOf(
+      withEnemies([placed(16)], { ...BEETLE, defeatEffect: { ...poof, atlas: 'fx' } }),
+    );
+    expect(badAtlas).toContain(
+      'data/enemies.json#/enemies/0/defeatEffect/atlas: atlas "fx" is not listed in pack.json files.atlases',
+    );
+    const badFrame = await issuesOf(
+      withEnemies([placed(16)], {
+        ...BEETLE,
+        defeatEffect: { atlas: 'people', frames: [{ frame: 'gone', ticks: 3 }] },
+      }),
+    );
+    expect(badFrame).toContain(
+      'data/enemies.json#/enemies/0/defeatEffect/frames/0/frame: frame "gone" is not in atlas "people"',
+    );
   });
 
   it('refuses steps of M3-4b, unknown ones, broken references, and enemies without the rules', async () => {

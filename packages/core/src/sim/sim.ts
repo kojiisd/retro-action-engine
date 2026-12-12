@@ -8,7 +8,7 @@ import { animationStep, attackTicks } from './anim';
 import { bodyContext } from './blocking';
 import { cameraHoldsSimulation, cameraStep, flipProgress } from './camera';
 import { controllerStep } from './controller';
-import { behaviorStep, combatStep, enemyAnimationStep, moveEnemies } from './enemies';
+import { behaviorStep, combatStep, effectStep, enemyAnimationStep, moveEnemies } from './enemies';
 import { eventStep } from './events';
 import { enterRoom, exitStep, type TransitionView, transitionStep, transitionView } from './exits';
 import { gimmickStep, type Notice } from './gimmicks';
@@ -213,6 +213,7 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   const active = activeCharacter(world, runtime);
   animationStep(world, active);
   enemyAnimationStep(world, runtime);
+  effectStep(world, runtime);
 
   world.tick++;
   return output(world, runtime, teleported || placed || entered, notices);

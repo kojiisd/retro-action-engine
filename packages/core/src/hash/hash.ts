@@ -184,6 +184,12 @@ export function hashWorld(world: World): WorldHash {
       .int32(e.anim.frame)
       .int32(e.anim.ticks);
   }
+  // ADR-0022 revision: the effects of beaten enemies, in order, then the next running number.
+  h.int32(world.effects.length);
+  for (const f of world.effects) {
+    h.int32(f.seq).string(f.enemyId).int32(f.x).int32(f.y).int32(f.frame).int32(f.ticks);
+  }
+  h.int32(world.nextEffectSeq);
 
   const store = world.entities;
   h.int32(store.count);

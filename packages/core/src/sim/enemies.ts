@@ -59,6 +59,8 @@ export function placeEnemies(world: World, runtime: PackRuntime, roomId: string)
   for (const e of world.enemies) world.entities.destroy(e.id);
   world.entities.compact();
   world.enemies = [];
+  // The effects of enemies beaten in the room before go with them (ADR-0022 revision).
+  world.effects = [];
   for (const p of runtime.rooms[roomId]?.enemies ?? []) {
     const def = runtime.enemies?.[p.enemyId];
     if (def === undefined) throw new RangeError(`enemy "${p.enemyId}" is not defined`);
@@ -292,6 +294,20 @@ export function combatStep(world: World, runtime: PackRuntime): void {
       const dir = away === 0 ? c.facing : away < 0 ? -1 : 1;
       knock(world, e.id, dir, rules.enemy, defOf(runtime, e).fall !== undefined);
       if (e.hp <= 0) {
+        const s = world.entities;
+        const slot = s.slotOf(e.id);
+        if (defOf(runtime, e).defeatEffect !== undefined) {
+          world.effects.push({
+            seq: world.nextEffectSeq++,
+            enemyId: e.enemyId,
+            x: s.x[slot] as number,
+            y: s.y[slot] as number,
+            frame: 0,
+            // -1: `timers` runs later in this same tick, and the frame is shown from this
+            // tick on, so each frame is shown for exactly its `ticks`.
+            ticks: -1,
+          });
+        }
         world.entities.destroy(e.id);
         world.enemies = world.enemies.filter((x) => x.id !== e.id);
       }
@@ -313,6 +329,23 @@ export function combatStep(world: World, runtime: PackRuntime): void {
   const away = centerX(body) - centerX(enemyRect(world, toucher.id));
   const dir = away === 0 ? -toucher.facing : away < 0 ? -1 : 1;
   knock(world, world.party.entityId, dir, rules.player, true);
+}
+
+/**
+ * Effects of beaten enemies in the `timers` system (ADR-0022 revision): each advances by one tick
+ * and is removed once its last frame is over.
+ */
+export function effectStep(world: World, runtime: PackRuntime): void {
+  if (world.effects.length === 0) return;
+  world.effects = world.effects.filter((f) => {
+    const frames = runtime.enemies?.[f.enemyId]?.defeatEffect?.frames ?? [];
+    f.ticks++;
+    if (f.ticks >= (frames[f.frame]?.ticks ?? 0)) {
+      f.ticks = 0;
+      f.frame++;
+    }
+    return f.frame < frames.length;
+  });
 }
 
 /** Enemy animations in the `timers` system: the current one advances by one tick. */

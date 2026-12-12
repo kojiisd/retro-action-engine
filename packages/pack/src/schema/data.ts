@@ -142,6 +142,13 @@ export const enemiesSchema = z.object({
         ),
       }),
       fall: z.object({ gravity: px.positive(), maxFallSpeed: px.positive() }).optional(),
+      // Shown at its feet when beaten (ADR-0022 revision).
+      defeatEffect: z
+        .object({
+          atlas: name,
+          frames: z.array(z.object({ frame: name, ticks: z.int().positive() })).min(1),
+        })
+        .optional(),
       drops: z.unknown().optional(),
     }),
   ),

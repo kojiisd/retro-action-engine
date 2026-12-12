@@ -188,6 +188,7 @@ interface EnemyDef {
   behavior: BehaviorSpec;         // ADR-0005
   drops?: Array<{ itemId: string; chance: number }>; // chance は 0..1。World.rng で判定（M3-4b。M3-4a では拒否）
   fall?: { gravity: number; maxFallSpeed: number };  // px/tick。無ければ落ちない（ADR-0022。`gravity: boolean` から変えた）
+  defeatEffect?: { atlas: string; frames: Array<{ frame: string; ticks: number }> }; // 倒したときに足元に出す演出（ADR-0022 の改訂）。無ければ何も出さず消える
 }
 ```
 

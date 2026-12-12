@@ -560,6 +560,11 @@ describe('packs/sample', () => {
     }
     expect(hpOf()).toBeUndefined();
     expect(hits).toHaveLength(2);
+    // It leaves a puff of smoke at its feet (ADR-0022 revision), drawn from the pack's frames.
+    expect(world.effects).toHaveLength(1);
+    const [out] = [step(world, script().build(1)[0] as Frames[number], runtime)];
+    const puff = out.render.sprites.find((sp) => sp.atlas === beetle.defeatEffect?.atlas);
+    expect(puff?.frame).toBe(beetle.defeatEffect?.frames[0]?.frame);
     // The others are the same enemies: nobody went down and brought them back.
     expect(world.enemies.map((e) => e.id)).toEqual(ids.slice(1));
   });

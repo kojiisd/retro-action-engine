@@ -86,6 +86,23 @@ export interface EnemyState {
   anim: AnimationState;
 }
 
+/**
+ * The effect of a beaten enemy (ADR-0022 revision): its `defeatEffect`, once through, at a fixed
+ * place. It touches nothing.
+ */
+export interface EffectState {
+  /** Running number, from `World.nextEffectSeq`. */
+  readonly seq: number;
+  /** `enemies.json` id of the enemy beaten (its `defeatEffect`). */
+  readonly enemyId: string;
+  /** Bottom center, Fx. */
+  readonly x: number;
+  readonly y: number;
+  /** Frame index, and ticks spent on it so far. */
+  frame: number;
+  ticks: number;
+}
+
 /** Animation of the party entity's sprite. Advanced by the `timers` system, one tick at a time. */
 export interface AnimationState {
   /** Animation name in the active character's sprite ('' before the first tick). */
@@ -183,6 +200,10 @@ export interface World {
   visited: Record<string, number[]>;
   /** The room's enemies, in ascending id order (ADR-0022). */
   enemies: EnemyState[];
+  /** Effects of beaten enemies, in the order they were put (ADR-0022 revision). */
+  effects: EffectState[];
+  /** Running number of the next effect. */
+  nextEffectSeq: number;
   entities: EntityStore;
 }
 
@@ -240,6 +261,8 @@ export function newWorld(init: WorldInit): World {
     zonesInside: [],
     visited: {},
     enemies: [],
+    effects: [],
+    nextEffectSeq: 0,
     entities: new EntityStore(),
   };
 }
@@ -263,6 +286,8 @@ export function cloneWorld(world: World): World {
       Object.entries(world.visited).map(([id, cells]) => [id, [...cells]]),
     ),
     enemies: world.enemies.map((e) => ({ ...e, anim: { ...e.anim } })),
+    effects: world.effects.map((e) => ({ ...e })),
+    nextEffectSeq: world.nextEffectSeq,
     entities: world.entities.clone(),
   };
 }

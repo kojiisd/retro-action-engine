@@ -230,6 +230,28 @@ export function convertEnemies(
         });
       }
     }
+    if (e.defeatEffect !== undefined) {
+      const effect = e.defeatEffect;
+      const at = [...where, 'defeatEffect'];
+      const effectFrames = frameOf(effect.atlas);
+      if (effectFrames === undefined) {
+        issues.error(
+          file,
+          [...at, 'atlas'],
+          `atlas "${effect.atlas}" is not listed in pack.json files.atlases`,
+        );
+      } else {
+        effect.frames.forEach((f, fi) => {
+          if (!effectFrames.has(f.frame)) {
+            issues.error(
+              file,
+              [...at, 'frames', fi, 'frame'],
+              `frame "${f.frame}" is not in atlas "${effect.atlas}"`,
+            );
+          }
+        });
+      }
+    }
     out[e.id] = {
       id: e.id,
       hp: e.hp,
@@ -253,6 +275,14 @@ export function convertEnemies(
       ...(e.fall === undefined
         ? {}
         : { fall: { gravity: toFx(e.fall.gravity), maxFallSpeed: toFx(e.fall.maxFallSpeed) } }),
+      ...(e.defeatEffect === undefined
+        ? {}
+        : {
+            defeatEffect: {
+              atlas: e.defeatEffect.atlas,
+              frames: e.defeatEffect.frames.map((f) => ({ frame: f.frame, ticks: f.ticks })),
+            },
+          }),
     };
   });
   return out;

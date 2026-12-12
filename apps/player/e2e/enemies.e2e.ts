@@ -13,6 +13,7 @@ import {
 } from '@retro-action-engine/core';
 import type { ReplayResult } from '../src/engine-hooks';
 import { loadSamplePack } from '../src/test-support';
+import { startGame } from './menus';
 
 // Enemies in the browser (M3-4a, ADR-0022): a fight with the first beetle of the sample pack
 // (it hurts the body, two swings beat it) gives the same hash every tick as Node.
@@ -26,6 +27,7 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   return errors;
 }
 

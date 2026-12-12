@@ -396,6 +396,26 @@ export interface UiDef {
       readonly exit: string;
     };
   };
+  /**
+   * The title screen (ADR-0023). Without it the game starts right away. Filled by `pack`; core
+   * does not use it.
+   */
+  readonly title?: UiTitleDef;
+}
+
+/** The title screen of a pack (ADR-0023). */
+export interface UiTitleDef {
+  /** The game's name (`@strings:` keys allowed), for the page title. */
+  readonly name: string;
+  /** The logo: one atlas frame, with its size in px (from the atlas). */
+  readonly logo: {
+    readonly atlas: string;
+    readonly frame: string;
+    readonly w: number;
+    readonly h: number;
+  };
+  /** Where the game stands still behind the title. */
+  readonly background: { readonly roomId: string; readonly spawnId: string };
 }
 
 export interface StartState {

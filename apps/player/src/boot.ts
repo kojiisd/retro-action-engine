@@ -18,7 +18,7 @@ import {
   TouchPadDevice,
   touchOverrideOf,
 } from '@retro-action-engine/input';
-import { type FetchLike, loadPack, pickLanguage } from '@retro-action-engine/pack';
+import { type FetchLike, loadPack, localize, pickLanguage } from '@retro-action-engine/pack';
 import { type Scaling, startRenderer } from '@retro-action-engine/renderer-phaser';
 import type { Binding } from './bindings-edit';
 import { controlsHelp } from './controls-help';
@@ -45,6 +45,7 @@ import {
   type TouchPadMode,
 } from './settings';
 import { createGearButton, createSettingsPanel } from './settings-panel';
+import { OPEN_TITLE, type TitleState, titleStep, titleView } from './title';
 import { NO_TOAST, type ToastState, toastsAfter, toastView } from './toast';
 import { createTouchLayoutEditor, type TouchLayoutEditor } from './touch-layout-editor';
 import { touchPadVisible } from './touch-visibility';
@@ -74,6 +75,11 @@ export interface BootOptions {
   readonly scaling?: Scaling;
   /** Called once the pack is loaded, before anything is drawn, with its display size in px. */
   readonly onDisplay?: (display: { readonly width: number; readonly height: number }) => void;
+  /**
+   * Called once the pack is loaded with the game's name in the player's language: the title
+   * screen's name (ADR-0023), else the pack's name. The page puts it in its title.
+   */
+  readonly onName?: (name: string) => void;
   /** The virtual pad (docs/input-and-feel.md 9). */
   readonly touch: {
     /** Element the pad is drawn in, placed by the app's CSS inside the safe area. */
@@ -144,6 +150,11 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       );
   }
   const start: StartState = { ...runtime.entry, seed: NEW_GAME_SEED, feelProfile };
+  // The title screen (ADR-0023): open from the start in a pack that has one. Behind it the game
+  // stands still at the pack's background place; "start" begins a new game at the entry.
+  const titleDef = runtime.ui?.title;
+  let title: TitleState | null = titleDef === undefined ? null : OPEN_TITLE;
+  const first: StartState = titleDef === undefined ? start : { ...start, ...titleDef.background };
   const debug = options.debug;
   const meter = debug === undefined ? undefined : new LatencyMeter(debug.now);
 
@@ -160,7 +171,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   const buffer = new InputBuffer({
     onPressed: (mask) => {
       if ((mask & MENU) !== 0) menuPressed = true;
-      if (gameMenu !== null) gameMenuPressed.push(mask);
+      if (gameMenu !== null || title !== null) gameMenuPressed.push(mask);
       meter?.pressed();
     },
   });
@@ -222,7 +233,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   // Buttons held as a menu closes wait until they are let go (ADR-0020).
   const heldNow = () => keyboard.held() | gamepad.held() | touch.held();
   const gate = new HoldGate(buffer, heldNow);
-  const session = new GameSession(runtime, start, gate);
+  const session = new GameSession(runtime, first, gate);
   const savePack = (next: PackSettings) => {
     packSettings = next;
     void save(settingsStore.savePack(packSettings));
@@ -308,6 +319,11 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   const ui = runtime.ui;
   const mStrings = menuStrings(options.settings.strings.lang);
   const language = pickLanguage(runtime, [options.settings.strings.lang]);
+  const gameName =
+    runtime.ui?.title !== undefined
+      ? localize(runtime, runtime.ui.title.name, language)
+      : runtime.name;
+  if (gameName !== undefined) options.onName?.(gameName);
   const members = () => session.startState.party ?? runtime.rules.party.members;
   const menuContext = (): MenuContext => {
     const list = members();
@@ -360,10 +376,35 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       }
     }
   };
+  // ---- the title screen (ADR-0023) ----
+  const startGame = () => {
+    if (title === null) return;
+    title = null;
+    session.restart({ ...start, feelProfile: session.startState.feelProfile });
+    // Start from "everything released", as after a menu: the confirm press does not jump.
+    buffer.focusLost();
+    gate.block(heldNow());
+  };
+  const runTitle = () => {
+    if (title === null) return;
+    const presses = gameMenuPressed;
+    gameMenuPressed = [];
+    for (const [button] of presses.flatMap((pressed) =>
+      MENU_BUTTONS.filter(([, m]) => (pressed & m) !== 0),
+    )) {
+      if (title === null || panel.open) break;
+      const result = titleStep(title, button);
+      title = result.state;
+      if (result.effect === 'start') startGame();
+      else if (result.effect === 'settings') openMenu();
+    }
+  };
   /** `menu` or the gear: the settings close back to the game menu, which closes the game's. */
   const toggleMenus = () => {
     if (editor?.open === true) closeEditor();
     else if (panel.open) closeMenu();
+    // On the title, `menu` and the gear open the settings, not the game menu (ADR-0023).
+    else if (title !== null) openMenu();
     else if (ui === undefined) openMenu();
     else if (gameMenu === null) openGame();
     else closeGame();
@@ -452,6 +493,11 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     resyncCount: () => buffer.resyncCount,
     settingsSaved: () => Promise.all([...pendingSaves]).then(() => undefined),
     menu: () => gameMenu,
+    title: () => title !== null,
+    // A replay is a game: it starts with the title closed.
+    beforeReplay: () => {
+      title = null;
+    },
     toast: () => toasts.current?.text ?? null,
   });
 
@@ -473,7 +519,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => placeGear());
   const stopRenderer = startRenderer(options.parent, {
     runtime,
-    roomId: start.roomId,
+    roomId: first.roomId,
     members: runtime.rules.party.members,
     frame: (deltaMs) => {
       // docs/input-and-feel.md 5.3: poll the pads first, then run the ticks.
@@ -489,11 +535,12 @@ export async function bootGame(options: BootOptions): Promise<Game> {
         menuPressed = false;
         toggleMenus();
       } else if (!panel.open && editor?.open !== true) {
-        runGameMenu();
+        if (title !== null) runTitle();
+        else runGameMenu();
       }
       gameMenuPressed = [];
       // No time passes in the game while a menu, the settings or the pad editor are open.
-      const paused = panel.open || editor?.open === true || gameMenu !== null;
+      const paused = panel.open || editor?.open === true || gameMenu !== null || title !== null;
       const view = session.frame(paused ? 0 : deltaMs);
       // The message's time runs with the game's: not while a menu is open.
       toasts = toastsAfter(toasts, view.notices.map(noticeText), paused ? 0 : deltaMs);
@@ -527,6 +574,9 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       : {
           overlay: () => {
             const { width, height } = runtime.display;
+            if (title !== null && titleDef !== undefined) {
+              return titleView(title, { ui, title: titleDef, strings: mStrings, width, height });
+            }
             if (gameMenu !== null) {
               return menuView(gameMenu, menuContext(), {
                 runtime,

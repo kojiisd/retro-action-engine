@@ -39,6 +39,8 @@ export interface EngineStats {
   readonly inventory: UiState['inventory'];
   /** The message shown at the bottom of the screen (ADR-0021), or null. */
   readonly toast: string | null;
+  /** Whether the title screen is open (ADR-0023). */
+  readonly title: boolean;
 }
 
 /** `window.__engine` (docs/input-and-feel.md 12). Only in dev and e2e builds. */
@@ -73,6 +75,10 @@ export interface HookTargets {
   readonly menu?: () => MenuState | null;
   /** The message at the bottom of the screen (ADR-0021). */
   readonly toast?: () => string | null;
+  /** Whether the title screen is open (ADR-0023). */
+  readonly title?: () => boolean;
+  /** Called before a replay starts: a replay is a game, so it closes the title (ADR-0023). */
+  readonly beforeReplay?: () => void;
 }
 
 export function createEngineHooks({
@@ -82,6 +88,8 @@ export function createEngineHooks({
   settingsSaved,
   menu,
   toast,
+  title,
+  beforeReplay,
 }: HookTargets): EngineHooks {
   let pending: { reject: (error: Error) => void } | undefined;
 
@@ -98,6 +106,7 @@ export function createEngineHooks({
       cancelPending('replaced by another runReplay');
       return new Promise<ReplayResult>((resolve, reject) => {
         const ticks: TickHash[] = [];
+        beforeReplay?.();
         session.replay(file);
         pending = { reject };
         session.observeTicks((tick, hash) => {
@@ -131,6 +140,7 @@ export function createEngineHooks({
       menu: menu?.() ?? null,
       inventory: session.uiState.inventory,
       toast: toast?.() ?? null,
+      title: title?.() ?? false,
     }),
 
     setFeelProfile(id) {

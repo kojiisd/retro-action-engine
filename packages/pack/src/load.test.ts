@@ -1098,6 +1098,67 @@ describe('loadPack: strings, names and the menu (ADR-0020)', () => {
       'data/ui.json#/font/glyphs: a "?" glyph is required (it stands in for missing ones)',
     ]);
   });
+
+  describe('the title screen (ADR-0023)', () => {
+    const TITLE = {
+      name: 'Fixture Run',
+      logo: { atlas: 'people', frame: 'runner-idle' },
+      background: { roomId: 'start', spawnId: 'begin' },
+    };
+    const withTitle = (change: (title: Json) => void = () => {}) =>
+      withUi((ui) => {
+        ui.title = structuredClone(TITLE);
+        change(ui.title);
+      });
+
+    it('reads the name, the logo with its size from the atlas, and the place behind it', async () => {
+      const { runtime } = await loadPack(memoryFetch(withTitle()), BASE);
+      expect(runtime.ui?.title).toEqual({
+        name: 'Fixture Run',
+        logo: { atlas: 'people', frame: 'runner-idle', w: 16, h: 24 },
+        background: { roomId: 'start', spawnId: 'begin' },
+      });
+      // Without a title the game starts right away.
+      expect((await loadPack(memoryFetch(withUi()), BASE)).runtime.ui?.title).toBeUndefined();
+    });
+
+    it('rejects a logo that is not in the atlases, a place that is not in the pack, and a missing name key', async () => {
+      expect(
+        await issuesOf(
+          withTitle((t) => {
+            t.logo.atlas = 'banners';
+          }),
+        ),
+      ).toEqual([
+        'data/ui.json#/title/logo/atlas: atlas "banners" is not listed in pack.json files.atlases',
+      ]);
+      expect(
+        await issuesOf(
+          withTitle((t) => {
+            t.logo.frame = 'logo';
+            t.background.spawnId = 'nowhere';
+          }),
+        ),
+      ).toEqual([
+        'data/ui.json#/title/logo/frame: frame "logo" is not in atlas "people"',
+        'data/ui.json#/title/background/spawnId: spawn "nowhere" is not in room "start"',
+      ]);
+      expect(
+        await issuesOf(
+          withTitle((t) => {
+            t.background.roomId = 'attic';
+          }),
+        ),
+      ).toEqual(['data/ui.json#/title/background/roomId: room "attic" is not defined']);
+      expect(
+        await issuesOf(
+          withTitle((t) => {
+            t.name = '@strings:title';
+          }),
+        ),
+      ).toEqual(['data/ui.json#/title/name: "@strings:title" needs pack.json files.strings']);
+    });
+  });
 });
 
 describe('loadPack: items, gimmicks and events (ADR-0021)', () => {

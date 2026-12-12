@@ -350,4 +350,12 @@ export const uiSchema = z.object({
     // The map's colors (M3-6b); without them the map uses text, dim, accent and cursor.
     map: z.object({ visited: color, revealed: color, here: color, exit: color }).optional(),
   }),
+  // The title screen (ADR-0023); without it the game starts right away.
+  title: z
+    .object({
+      name,
+      logo: z.object({ atlas: name, frame: name }),
+      background: z.object({ roomId: name, spawnId: name }),
+    })
+    .optional(),
 });

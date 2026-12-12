@@ -2,5 +2,6 @@
   "char.explorer": "Sorato",
   "char.diver": "Minamo",
   "item.pickaxe": "Pickaxe",
-  "item.map": "Map"
+  "item.map": "Map",
+  "title": "2D Retro Sample"
 }

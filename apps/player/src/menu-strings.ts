@@ -27,6 +27,8 @@ export interface MenuStrings {
   readonly noItems: string;
   /** The message when the party gets an item (ADR-0021); `name` is the item's name. */
   readonly got: (name: string) => string;
+  /** The title screen's items (ADR-0023). */
+  readonly title: { readonly start: string; readonly settings: string };
   /** The help line for a party member, by what a switch to them would do now. */
   readonly switch: Readonly<Record<SwitchCheck, string>>;
 }
@@ -49,6 +51,7 @@ const JA: MenuStrings = {
   hp: 'HP',
   noItems: 'なにも もって いない',
   got: (name) => `${name} を てにいれた`,
+  title: { start: 'はじめる', settings: 'せってい' },
   switch: {
     ok: 'えらぶと こうたい します',
     active: 'いま うごかして います',
@@ -71,6 +74,7 @@ const EN: MenuStrings = {
   hp: 'HP',
   noItems: 'Nothing yet',
   got: (name) => `Got the ${name}`,
+  title: { start: 'Start', settings: 'Settings' },
   switch: {
     ok: 'Select to switch',
     active: 'In control now',

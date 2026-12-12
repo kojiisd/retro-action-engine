@@ -14,7 +14,7 @@
     {
       "slug": "2dsample",
       "app": "player",
-      "title": "2D Sample",
+      "title": "2D Retro Sample",
       "description": "ドット絵の 2D 探索アクション（開発中）。2 人のキャラクターを切り替えながら、つるはしで岩を壊し、スイッチで扉を開けて進みます。キーボード、ゲームパッド、スマホのタッチで遊べます。",
       "image": "images/2dsample.png",
       "imageAlt": "地下の部屋で、壁のスイッチと格子の扉の前に立つドット絵の冒険者"

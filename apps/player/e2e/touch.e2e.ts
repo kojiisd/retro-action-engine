@@ -1,5 +1,6 @@
 import { type BrowserContext, devices, expect, type Page, test } from '@playwright/test';
 import { actionMask } from '@retro-action-engine/core';
+import { startGame } from './menus';
 
 // The virtual pad (M2-1, docs/input-and-feel.md 9) on an emulated phone: shown on a touch
 // screen, over the game in landscape, below it in portrait, and its touches reach the game.
@@ -21,6 +22,7 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   return errors;
 }
 

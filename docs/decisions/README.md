@@ -28,6 +28,7 @@
 | [ADR-0020](ADR-0020-game-menu.md) | ゲーム内のメニュー（交代のコマンド、名前、フォント） | M3-6 | Accepted |
 | [ADR-0021](ADR-0021-items-gimmicks-events.md) | フラグ、所持品とアイテムの能力、仕掛け、イベント | M3-3 | Accepted |
 | [ADR-0022](ADR-0022-enemies-and-combat.md) | 敵と、攻撃が当たったときの処理 | M3-4 | Accepted |
+| [ADR-0023](ADR-0023-title-screen.md) | タイトル画面 | M3-7 | Accepted |
 
 ## 書式
 

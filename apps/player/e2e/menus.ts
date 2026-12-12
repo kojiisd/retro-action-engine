@@ -24,6 +24,16 @@ export async function openSettings(page: MenuPage, gearLabel: string): Promise<v
   await page.keyboard.press('KeyZ');
 }
 
+/**
+ * Starts the game from the title screen (ADR-0023): confirm (Z) on "start", which is chosen when
+ * the title opens. The tests begin from a running game, as before the title existed.
+ */
+export async function startGame(page: MenuPage): Promise<void> {
+  await page.waitForFunction(() => window.__engine?.getStats().title === true);
+  await page.keyboard.press('KeyZ');
+  await page.waitForFunction(() => window.__engine?.getStats().title === false);
+}
+
 /** Closes the game menu with the menu button (Enter), back to the game. */
 export async function closeGameMenu(page: MenuPage): Promise<void> {
   await page.keyboard.press('Enter');

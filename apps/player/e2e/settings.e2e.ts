@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { actionMask } from '@retro-action-engine/core';
-import { closeGameMenu, menuOpen, openSettings } from './menus';
+import { closeGameMenu, menuOpen, openSettings, startGame } from './menus';
 
 // The key config (M2-2, docs/input-and-feel.md 4.3): assign a key → it works in the game →
 // it is kept after a reload → reset to the pack's defaults. Since M3-6a the settings open from
@@ -15,6 +15,7 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   return errors;
 }
 
@@ -75,6 +76,7 @@ test.describe('Japanese browser', () => {
     await page.evaluate(() => window.__engine?.settingsSaved());
     await page.reload();
     await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
+    await startGame(page);
     await openSettings(page, 'メニューを開く');
     await expect(chip(page, 'KeyX')).toBeVisible();
 

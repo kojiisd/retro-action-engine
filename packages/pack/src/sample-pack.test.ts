@@ -445,6 +445,22 @@ describe('packs/sample', () => {
     expect(height).toBe(Math.ceil(font.glyphs.length / columns) * font.cellH);
   });
 
+  it('has a title screen named 2D Retro Sample, with a logo that fits the screen (ADR-0023)', () => {
+    const title = runtime.ui?.title;
+    if (title === undefined) throw new Error('no title screen');
+    for (const lang of Object.keys(runtime.strings ?? {})) {
+      expect(localize(runtime, title.name, lang)).toBe('2D Retro Sample');
+    }
+    const display = runtime.display as { width: number; height: number };
+    expect(title.logo.w).toBeLessThanOrEqual(display.width);
+    expect(title.logo.h).toBeLessThan(display.height >> 1);
+    // The atlas image is the logo, nothing more.
+    const png = readFileSync(join(PACK_DIR, 'atlases/title.png'));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([title.logo.w, title.logo.h]);
+    // Behind it: a place in the pack, as a new game would start there.
+    expect(runtime.rooms[title.background.roomId]?.spawns[title.background.spawnId]).toBeDefined();
+  });
+
   it('swings without a break when mashed, and once when held (M3-2c)', () => {
     const entry = runtime.entry as { roomId: string; spawnId: string };
     for (const profile of Object.keys(runtime.feel)) {

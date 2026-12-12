@@ -6,7 +6,8 @@ import { openStore } from './settings';
 import { idbStore } from './settings-idb';
 import { uiStrings } from './ui-strings';
 
-const summary = summarizeBuild(readBuildInfo(import.meta.env));
+const build = readBuildInfo(import.meta.env);
+const summary = summarizeBuild(build);
 document.title = `retro-action-engine · ${summary.heading}`;
 // Build information now lives in the settings screen (out of the play area's way).
 const buildInfo = [summary.heading, ...summary.details.map(([, value]) => value)].join(' · ');
@@ -54,6 +55,10 @@ openStore({
       scaling,
       onReady: () => {
         document.body.dataset.state = 'ready';
+      },
+      // The game's name heads the page title; builds other than production say which build too.
+      onName: (name) => {
+        document.title = build.channel === 'production' ? name : `${name} · ${summary.heading}`;
       },
       onDisplay: ({ width, height }) => {
         document.documentElement.style.setProperty('--game-ratio', String(height / width));

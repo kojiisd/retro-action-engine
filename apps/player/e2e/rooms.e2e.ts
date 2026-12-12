@@ -13,6 +13,7 @@ import {
 } from '@retro-action-engine/core';
 import type { ReplayResult } from '../src/engine-hooks';
 import { loadSamplePack } from '../src/test-support';
+import { startGame } from './menus';
 
 // Rooms and the camera in the browser (M3-1, M3-2): a replay that goes round the sample pack's
 // rooms (a door down at the far end of the large room, then a warp back) gives the same hash every
@@ -27,6 +28,7 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   return errors;
 }
 

@@ -11,6 +11,7 @@ import {
 import type { ReplayResult } from '../src/engine-hooks';
 import type { MenuState } from '../src/menu';
 import { loadSamplePack } from '../src/test-support';
+import { startGame } from './menus';
 
 // Items (M3-3, ADR-0021): picking up the pickaxe in the browser gives the same hash every tick as
 // Node, the message shows at the bottom for a while, and the menu's items page lists it.
@@ -24,6 +25,7 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   return errors;
 }
 

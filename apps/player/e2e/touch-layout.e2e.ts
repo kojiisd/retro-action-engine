@@ -1,6 +1,6 @@
 import { type BrowserContext, devices, expect, type Page, test } from '@playwright/test';
 import { actionMask } from '@retro-action-engine/core';
-import { menuOpen, openSettings } from './menus';
+import { menuOpen, openSettings, startGame } from './menus';
 
 // The virtual pad layout editor (M2-4, docs/input-and-feel.md 9.5): drag and resize a button,
 // the new place works in the game, it is kept after a reload, each orientation keeps its own,
@@ -28,6 +28,7 @@ async function open(page: Page): Promise<string[]> {
 async function ready(page: Page) {
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
 }
 
 async function box(page: Page, selector: string): Promise<Box> {

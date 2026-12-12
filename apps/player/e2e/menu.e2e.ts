@@ -3,6 +3,7 @@ import { actionMask, runReplayHeadless } from '@retro-action-engine/core';
 import type { ReplayResult } from '../src/engine-hooks';
 import type { MenuState } from '../src/menu';
 import { loadSamplePack } from '../src/test-support';
+import { startGame } from './menus';
 
 // The in-game menu (M3-6a, ADR-0020): the game stops while it is open, it is worked with the
 // keyboard, a gamepad and the touch pad, and a switch chosen in it is an input like any other
@@ -17,6 +18,7 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   return errors;
 }
 

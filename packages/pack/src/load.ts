@@ -7,6 +7,7 @@ import type {
   PackRuntime,
   RoomData,
   UiDef,
+  UiTitleDef,
 } from '@retro-action-engine/core';
 import type { z } from 'zod';
 import { convertMotion, convertProfile, toFx } from './convert';
@@ -185,7 +186,12 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
   );
   const atlases = new Map<
     string,
-    { file: string; frames: Set<string>; image: string | undefined }
+    {
+      file: string;
+      frames: Set<string>;
+      sizes: Map<string, { w: number; h: number }>;
+      image: string | undefined;
+    }
   >();
   await Promise.all(
     atlasFiles.map(async ([key, file]) => {
@@ -195,6 +201,9 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
       atlases.set(key, {
         file,
         frames: new Set(Object.keys(json.frames)),
+        sizes: new Map(
+          Object.entries(json.frames).map(([k, f]) => [k, { w: f.frame.w, h: f.frame.h }]),
+        ),
         image: resolve(file, json.meta.image, ['meta', 'image']),
       });
     }),
@@ -643,11 +652,49 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     if (ui.font.ascent > ui.font.cellH) {
       issues.error(uiFile, ['font', 'ascent'], 'the baseline is below the cell');
     }
+    // The title screen (ADR-0023): its name, a logo frame there is, a place there is.
+    let title: UiTitleDef | undefined;
+    if (ui.title !== undefined) {
+      const t = ui.title;
+      textsOf(t.name, uiFile, ['title', 'name']);
+      const size = atlases.get(t.logo.atlas)?.sizes.get(t.logo.frame);
+      if (!atlases.has(t.logo.atlas)) {
+        issues.error(
+          uiFile,
+          ['title', 'logo', 'atlas'],
+          `atlas "${t.logo.atlas}" is not listed in pack.json files.atlases`,
+        );
+      } else if (size === undefined) {
+        issues.error(
+          uiFile,
+          ['title', 'logo', 'frame'],
+          `frame "${t.logo.frame}" is not in atlas "${t.logo.atlas}"`,
+        );
+      }
+      const room = rooms[t.background.roomId];
+      if (!listedRooms.has(t.background.roomId)) {
+        issues.error(
+          uiFile,
+          ['title', 'background', 'roomId'],
+          `room "${t.background.roomId}" is not defined`,
+        );
+      } else if (room !== undefined && room.spawns[t.background.spawnId] === undefined) {
+        issues.error(
+          uiFile,
+          ['title', 'background', 'spawnId'],
+          `spawn "${t.background.spawnId}" is not in room "${t.background.roomId}"`,
+        );
+      }
+      if (size !== undefined) {
+        title = { name: t.name, logo: { ...t.logo, ...size }, background: t.background };
+      }
+    }
     const image = resolve(uiFile, ui.font.image, ['font', 'image']);
     if (image !== undefined) {
       uiDef = {
         font: { ...ui.font, image: packUrl(baseUrl, image) },
         colors: ui.colors,
+        ...(title === undefined ? {} : { title }),
       };
     }
   }

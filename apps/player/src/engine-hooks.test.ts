@@ -91,7 +91,27 @@ describe('window.__engine hooks', () => {
       menu: null,
       inventory: [],
       toast: null,
+      title: false,
     });
     expect(() => hooks.setFeelProfile('turbo')).toThrow(/not in the pack/);
+  });
+
+  it('closes the title before a replay: a replay is a game (ADR-0023)', async () => {
+    const session = new GameSession(runtime, start, source([]));
+    let title = true;
+    const hooks = createEngineHooks({
+      session,
+      feelProfiles: ['modern'],
+      resyncCount: () => 0,
+      title: () => title,
+      beforeReplay: () => {
+        title = false;
+      },
+    });
+    expect(hooks.getStats().title).toBe(true);
+    const done = hooks.runReplay(recorded());
+    expect(hooks.getStats().title).toBe(false);
+    while (!session.replayDone) session.frame(TICK_MS * 4);
+    await expect(done).resolves.toBeDefined();
   });
 });

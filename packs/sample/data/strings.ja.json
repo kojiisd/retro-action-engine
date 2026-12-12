@@ -2,5 +2,6 @@
   "char.explorer": "ソラト",
   "char.diver": "ミナモ",
   "item.pickaxe": "つるはし",
-  "item.map": "ちず"
+  "item.map": "ちず",
+  "title": "2D Retro Sample"
 }

@@ -172,5 +172,10 @@
       "here": "#ffe678",
       "exit": "#ffffff"
     }
+  },
+  "title": {
+    "name": "@strings:title",
+    "logo": { "atlas": "title", "frame": "logo" },
+    "background": { "roomId": "hub", "spawnId": "start" }
   }
 }

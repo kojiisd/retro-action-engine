@@ -1,0 +1,32 @@
+{
+  "frames": {
+    "logo": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 45
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 45
+      },
+      "sourceSize": {
+        "w": 240,
+        "h": 45
+      }
+    }
+  },
+  "meta": {
+    "image": "title.png",
+    "size": {
+      "w": 240,
+      "h": 45
+    },
+    "scale": "1"
+  }
+}

@@ -499,11 +499,17 @@ interface AudioDef {
     "border": "#ffffff", "fill": "#182860", "text": "#ffffff", "accent": "#ffe678",
     "dim": "#7880a0", "cursor": "#ffffff", "gauge": "#f05a50", "gaugeBack": "#1c1216",
     "map": { "visited": "#5078c8", "revealed": "#2c3c78", "here": "#ffe678", "exit": "#ffffff" } // 任意（M3-6b）
+  },
+  "title": {                                      // 任意（M3-7、ADR-0023）。無ければすぐにゲームが始まる
+    "name": "@strings:title",                     // ゲームの名前。ページの題名に使う
+    "logo": { "atlas": "title", "frame": "logo" }, // ロゴの絵（アトラスの 1 コマ。大きさはアトラスから）
+    "background": { "roomId": "hub", "spawnId": "start" } // 後ろに見せる場所（止まったまま）
   }
 }
 ```
 
 - フォントに無い文字は `?` の字形で描く。
+- タイトル画面の項目は「はじめる」と「せってい」（文言はアプリ側）。「はじめる」で `entry` から新しく始める。
 
 ## 5. 部屋（Tiled 1.11 系 JSON）
 

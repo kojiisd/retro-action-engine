@@ -3,7 +3,7 @@ import { runReplayHeadless } from '@retro-action-engine/core';
 import type { ReplayResult } from '../src/engine-hooks';
 import { representativeReplay } from '../src/golden/replays';
 import { loadSamplePack } from '../src/test-support';
-import { closeGameMenu, openSettings } from './menus';
+import { closeGameMenu, openSettings, startGame } from './menus';
 import { decodePng } from './png';
 
 // M2-3: switching the feel profile in the settings, motion smoothing on and off, and the debug
@@ -20,6 +20,7 @@ async function open(page: Page): Promise<string[]> {
   await page.goto('./');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   return errors;
 }
 
@@ -64,6 +65,7 @@ test('switching the feel starts the room over with that profile, and is kept', a
   await page.reload();
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
   await page.waitForFunction(() => window.__engine !== undefined);
+  await startGame(page);
   expect(await page.evaluate(() => window.__engine?.getStats().feelProfile)).toBe('retro');
   await settings(page);
   await expect(page.getByRole('radio', { name: 'Retro' })).toBeChecked();

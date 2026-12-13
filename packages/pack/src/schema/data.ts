@@ -95,6 +95,20 @@ export const rulesSchema = z.looseObject({
       scope: z.literal('perCharacter'),
       onDeath: z.enum(['switchToAlive', 'respawnAtSavePoint']),
       onAllDown: z.literal('respawnAtSavePoint'),
+      // The going-down effect (ADR-0025).
+      down: z
+        .object({
+          blinkTicks: ticks,
+          fallTicks: ticks,
+          soul: z
+            .object({
+              atlas: name,
+              frames: z.array(z.object({ frame: name, ticks: z.int().positive() })).min(1),
+              riseSpeed: px.nonnegative(),
+            })
+            .optional(),
+        })
+        .optional(),
     })
     .optional(),
   hazards: z.record(name, hazardSchema).optional(),

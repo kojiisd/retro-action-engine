@@ -11,7 +11,25 @@
   "hp": {
     "scope": "perCharacter",
     "onDeath": "switchToAlive",
-    "onAllDown": "respawnAtSavePoint"
+    "onAllDown": "respawnAtSavePoint",
+    "down": {
+      "blinkTicks": 36,
+      "fallTicks": 72,
+      "soul": {
+        "atlas": "effects",
+        "frames": [
+          {
+            "frame": "soul/0",
+            "ticks": 8
+          },
+          {
+            "frame": "soul/1",
+            "ticks": 8
+          }
+        ],
+        "riseSpeed": 0.5
+      }
+    }
   },
   "hazards": {
     "water": {

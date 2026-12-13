@@ -13,7 +13,7 @@ import { behaviorStep, combatStep, effectStep, enemyAnimationStep, moveEnemies }
 import { eventStep } from './events';
 import { enterRoom, exitStep, type TransitionView, transitionStep, transitionView } from './exits';
 import { gimmickStep, type Notice } from './gimmicks';
-import { hpStep, initialHp, tileAtBodyCenter } from './hp';
+import { downStep, hpStep, initialHp, tileAtBodyCenter } from './hp';
 import { inputIntent } from './intent';
 import { climbAfterMove, climbStep } from './ladder';
 import { markVisited } from './map';
@@ -136,6 +136,12 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
     const moved = transitionStep(world, runtime, roomGrid);
     world.tick++;
     return output(world, runtime, moved);
+  }
+  // So does the active character going down (ADR-0025): only the effect moves on.
+  if (world.down.phase !== 'none') {
+    const placed = downStep(world, runtime, roomGrid);
+    world.tick++;
+    return output(world, runtime, placed);
   }
   // So does a screen-flip scroll with `pauseSimulation` (ADR-0009): only the camera moves.
   if (cameraHoldsSimulation(world, runtime)) {

@@ -158,6 +158,16 @@ export function newCamera(): CameraState {
   };
 }
 
+/**
+ * The active character going down (ADR-0025): stopped and flashing (`blink`), then lying while
+ * its soul rises (`fallen`). The simulation stands still meanwhile.
+ */
+export interface DownState {
+  phase: 'none' | 'blink' | 'fallen';
+  /** The tick the phase began on. */
+  since: number;
+}
+
 /** A room change in progress (ADR-0018). `phase: 'none'` when there is none. */
 export interface TransitionState {
   phase: 'none' | 'out' | 'in';
@@ -200,6 +210,8 @@ export interface World {
   animation: AnimationState;
   /** Room change in progress (ADR-0018). */
   transition: TransitionState;
+  /** The active character going down (ADR-0025). */
+  down: DownState;
   /** Indices of the room's exits the body was on when it arrived: closed until it leaves them. */
   disarmedExits: number[];
   flags: Record<string, number | boolean>;
@@ -273,6 +285,7 @@ export function newWorld(init: WorldInit): World {
     controller: newControllerState(''),
     animation: { name: '', frame: 0, ticks: 0 },
     transition: noTransition(),
+    down: { phase: 'none', since: NEVER },
     disarmedExits: [],
     flags: {},
     inventory: {},
@@ -298,6 +311,7 @@ export function cloneWorld(world: World): World {
     controller: { ...world.controller },
     animation: { ...world.animation },
     transition: { ...world.transition },
+    down: { ...world.down },
     disarmedExits: [...world.disarmedExits],
     flags: { ...world.flags },
     inventory: { ...world.inventory },

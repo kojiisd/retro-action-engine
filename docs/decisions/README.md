@@ -30,6 +30,7 @@
 | [ADR-0022](ADR-0022-enemies-and-combat.md) | 敵と、攻撃が当たったときの処理 | M3-4 | Accepted |
 | [ADR-0023](ADR-0023-title-screen.md) | タイトル画面 | M3-7 | Accepted |
 | [ADR-0024](ADR-0024-enemy-behaviors-and-drops.md) | 敵の残りの動き、フラグの条件、イベント、ドロップ | M3-4b | Accepted |
+| [ADR-0025](ADR-0025-down-effect.md) | 倒れたときの演出 | M3-4d | Accepted |
 
 ## 書式
 

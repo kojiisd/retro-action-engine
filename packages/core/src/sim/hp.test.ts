@@ -7,7 +7,7 @@ import { hashWorld } from '../hash/hash';
 import type { InputFrame } from '../input/frame';
 import { script } from '../replay/script';
 import { activeFeel, type FeelMedium } from '../runtime/feel';
-import type { CharacterDef, HazardDef, PackRuntime } from '../runtime/pack';
+import type { CharacterDef, DownRules, HazardDef, PackRuntime } from '../runtime/pack';
 import type { TileClass } from '../runtime/tile';
 import {
   boxRoom,
@@ -244,6 +244,117 @@ describe('when HP reaches 0', () => {
     run(world, runtime, idle(ACID.intervalTicks * WALKER_HP));
     expect(world.party.activeIndex).toBe(0);
     expect(world.party.hp).toEqual([WALKER_HP, SWIMMER_HP]);
+  });
+});
+
+describe('going down (ADR-0025)', () => {
+  const DOWN: DownRules = {
+    blinkTicks: 6,
+    fallTicks: 10,
+    soul: {
+      atlas: 'fx',
+      frames: [
+        { frame: 'soul-0', ticks: 2 },
+        { frame: 'soul-1', ticks: 2 },
+      ],
+      riseSpeed: fromPx(1),
+    },
+  };
+  const lying = {
+    ...sprite,
+    animations: {
+      ...sprite.animations,
+      down: { frames: [{ frame: 'lying', ticks: 1 }], loop: false },
+    },
+  };
+  const withDown = (members: string[]): PackRuntime => {
+    const base = runtimeWith({ pool: poolColumns(1, W - 2), members });
+    const hp = base.rules.hp as NonNullable<PackRuntime['rules']['hp']>;
+    return {
+      ...base,
+      characters: { ...base.characters, walker: { ...walker, sprite: lying } },
+      rules: { ...base.rules, hp: { ...hp, down: DOWN } },
+    };
+  };
+  const partySprite = (o: StepOutput | undefined, id: number) =>
+    o?.render.sprites.find((sp) => sp.id === id);
+
+  it('stops, flashes, lies down while the soul rises, and only then switches', () => {
+    const runtime = withDown(['walker', 'swimmer']);
+    const world = start(runtime);
+    const s = world.entities;
+    const id = world.party.entityId;
+    const slot = s.slotOf(id);
+    const zero = ACID.intervalTicks * WALKER_HP;
+    const before = run(world, runtime, idle(zero));
+    // The tick HP reached 0: still the walker, now going down.
+    expect(before.at(-1)?.ui.activeCharacterId).toBe('walker');
+    expect(world.down.phase).toBe('blink');
+    const x = s.x[slot];
+    const swimmerHp = world.party.hp[1];
+    // Held right all the while: the input is dropped, nothing moves, nobody else loses HP (the
+    // switch tick moves nobody either).
+    const effect = DOWN.blinkTicks + DOWN.fallTicks;
+    const outs = run(
+      world,
+      runtime,
+      script()
+        .hold('right', effect + 1)
+        .build(effect + 1),
+    );
+    expect(s.x[slot]).toBe(x);
+    expect(world.party.hp[1]).toBe(swimmerHp);
+    const blink = outs.slice(0, DOWN.blinkTicks);
+    const fallen = outs.slice(DOWN.blinkTicks, effect);
+    expect(blink.every((o) => o.ui.activeCharacterId === 'walker')).toBe(true);
+    expect(new Set(blink.map((o) => partySprite(o, id)?.flash))).toEqual(new Set([true, false]));
+    expect(blink.every((o) => partySprite(o, id)?.frame === 'f')).toBe(true);
+    expect(fallen.every((o) => partySprite(o, id)?.frame === 'lying')).toBe(true);
+    // The soul rises one px a tick, its frames in a loop.
+    const souls = fallen.map((o) => o.render.sprites.find((sp) => sp.atlas === 'fx'));
+    expect(souls.every((sp) => sp !== undefined)).toBe(true);
+    const ys = souls.map((sp) => sp?.y as number);
+    ys.slice(1).forEach((y, i) => {
+      expect(y).toBe((ys[i] as number) - 1);
+    });
+    expect(souls.slice(0, 4).map((sp) => sp?.frame)).toEqual([
+      'soul-0',
+      'soul-0',
+      'soul-1',
+      'soul-1',
+    ]);
+    // Over after `blinkTicks + fallTicks`: the switch comes on the next tick.
+    expect(outs.at(-1)?.ui.activeCharacterId).toBe('swimmer');
+    expect(world.down.phase).toBe('none');
+    expect(outs.at(-1)?.render.sprites.some((sp) => sp.atlas === 'fx')).toBe(false);
+  });
+
+  it('brings everyone back at the entry after the effect when no one is left', () => {
+    const runtime = withDown(['walker']);
+    const world = start(runtime);
+    const s = world.entities;
+    const slot = s.slotOf(world.party.entityId);
+    run(world, runtime, idle(ACID.intervalTicks * WALKER_HP));
+    expect(world.party.hp).toEqual([0]);
+    run(world, runtime, idle(DOWN.blinkTicks + DOWN.fallTicks));
+    expect(world.party.hp).toEqual([0]);
+    const [last] = run(world, runtime, idle(1));
+    expect(world.party.hp).toEqual([WALKER_HP]);
+    expect([s.x[slot], s.y[slot]]).toEqual([world.party.spawnX, world.party.spawnY]);
+    expect(last?.render.sprites.find((sp) => sp.id === world.party.entityId)?.teleported).toBe(
+      true,
+    );
+  });
+
+  it('is in the hash and copied with the World', () => {
+    const runtime = withDown(['walker', 'swimmer']);
+    const world = start(runtime);
+    run(world, runtime, idle(ACID.intervalTicks * WALKER_HP));
+    const copy = cloneWorld(world);
+    expect(copy.down).toEqual(world.down);
+    expect(hashWorld(copy)).toEqual(hashWorld(world));
+    copy.down.since++;
+    expect(hashWorld(copy)).not.toEqual(hashWorld(world));
   });
 });
 

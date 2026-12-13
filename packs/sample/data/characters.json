@@ -109,6 +109,15 @@
               }
             ],
             "loop": true
+          },
+          "down": {
+            "frames": [
+              {
+                "frame": "explorer/down",
+                "ticks": 60
+              }
+            ],
+            "loop": false
           }
         }
       }
@@ -222,6 +231,15 @@
               }
             ],
             "loop": true
+          },
+          "down": {
+            "frames": [
+              {
+                "frame": "diver/down",
+                "ticks": 60
+              }
+            ],
+            "loop": false
           }
         }
       },

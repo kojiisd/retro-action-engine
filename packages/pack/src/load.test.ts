@@ -397,6 +397,29 @@ describe('loadPack: HP, HP-draining tiles and media (ADR-0016)', () => {
     ]);
   });
 
+  it('reads the going-down effect, the soul speed in Fx, and checks the soul frames (ADR-0025)', async () => {
+    const down = {
+      blinkTicks: 30,
+      fallTicks: 60,
+      soul: { atlas: 'people', frames: [{ frame: 'runner-idle', ticks: 8 }], riseSpeed: 0.5 },
+    };
+    const files = edit(withHazards(), 'data/rules.json', (r) => {
+      r.hp.down = down;
+    });
+    const { runtime } = await loadPack(memoryFetch(files), BASE);
+    expect(runtime.rules.hp?.down).toEqual({ ...down, soul: { ...down.soul, riseSpeed: 128 } });
+    // Without one the HP rules are as before.
+    expect((await loadPack(memoryFetch(withHazards()), BASE)).runtime.rules.hp).not.toHaveProperty(
+      'down',
+    );
+    const broken = edit(withHazards(), 'data/rules.json', (r) => {
+      r.hp.down = { ...down, soul: { ...down.soul, frames: [{ frame: 'ghost', ticks: 8 }] } };
+    });
+    expect(await issuesOf(broken)).toEqual([
+      'data/rules.json#/hp/down/soul/frames/0/frame: frame "ghost" is not in atlas "people"',
+    ]);
+  });
+
   it('rejects the old contact-damage class and empty names', async () => {
     const files = edit(packFiles(), 'tilesets/blocks.json', (t) => {
       t.tiles[1] = { id: 1, class: 'hazard', properties: [{ name: 'damage', value: 1 }] };

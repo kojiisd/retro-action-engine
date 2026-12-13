@@ -133,6 +133,9 @@ export function hashWorld(world: World): WorldHash {
     .string(tr.spawnId)
     .string(tr.kind)
     .string(tr.effect);
+  // ADR-0025: the active character going down.
+  const down = world.down;
+  h.int32(down.phase === 'none' ? 0 : down.phase === 'blink' ? 1 : 2).int32(down.since);
   h.int32(world.disarmedExits.length);
   for (const index of world.disarmedExits) {
     h.int32(index);

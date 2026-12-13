@@ -16,6 +16,39 @@ function cellOf(v: number, tileSize: number): number {
 }
 
 /**
+ * The 4-connected set of cells that are not `closed`, from the start cells (ADR-0015, "閉じた
+ * 領域"). 1 for every cell of the region, row-major. Start cells that are closed are skipped.
+ */
+export function floodRegion(
+  grid: Pick<CollisionGrid, 'widthTiles' | 'heightTiles'>,
+  closed: (col: number, row: number) => boolean,
+  startCells: ReadonlyArray<readonly [col: number, row: number]>,
+): Uint8Array {
+  const { widthTiles, heightTiles } = grid;
+  const region = new Uint8Array(widthTiles * heightTiles);
+  const stack: number[] = [];
+  const visit = (col: number, row: number) => {
+    if (col < 0 || row < 0 || col >= widthTiles || row >= heightTiles) return;
+    const index = row * widthTiles + col;
+    if (region[index] === 1 || closed(col, row)) return;
+    region[index] = 1;
+    stack.push(index);
+  };
+  for (const [col, row] of startCells) {
+    visit(col, row);
+  }
+  for (let index = stack.pop(); index !== undefined; index = stack.pop()) {
+    const col = index % widthTiles;
+    const row = (index - col) / widthTiles;
+    visit(col - 1, row);
+    visit(col + 1, row);
+    visit(col, row - 1);
+    visit(col, row + 1);
+  }
+  return region;
+}
+
+/**
  * Proofs that something cannot be done (ADR-0015, "証明つきの「不可能」"). Both over-estimate
  * where the character can go, so "outside the estimate" is certain. Nothing here simulates and
  * nothing here is used to report that a place can be reached.
@@ -122,28 +155,7 @@ export class Proofs {
   }
 
   private flood(startCells: ReadonlyArray<readonly [number, number]>): Uint8Array {
-    const { widthTiles, heightTiles } = this.grid;
-    const region = new Uint8Array(widthTiles * heightTiles);
-    const stack: number[] = [];
-    const visit = (col: number, row: number) => {
-      if (col < 0 || row < 0 || col >= widthTiles || row >= heightTiles) return;
-      const index = row * widthTiles + col;
-      if (region[index] === 1 || this.closed(col, row)) return;
-      region[index] = 1;
-      stack.push(index);
-    };
-    for (const [col, row] of startCells) {
-      visit(col, row);
-    }
-    for (let index = stack.pop(); index !== undefined; index = stack.pop()) {
-      const col = index % widthTiles;
-      const row = (index - col) / widthTiles;
-      visit(col - 1, row);
-      visit(col + 1, row);
-      visit(col, row - 1);
-      visit(col, row + 1);
-    }
-    return region;
+    return floodRegion(this.grid, (col, row) => this.closed(col, row), startCells);
   }
 
   /**

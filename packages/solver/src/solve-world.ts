@@ -17,7 +17,7 @@ import { FootholdIndex, mergeFootholds, standingOn } from './footholds';
 import { type Budget, groundMacros, jumpHolds, type Macro } from './macros';
 import { measureHighestJump, measureRise } from './probe';
 import { explore, type MemberPlan, pathHelds, type SearchContext } from './search';
-import { DEFAULTS } from './solve';
+import { DEFAULTS, ProofError } from './solve';
 import type {
   Foothold,
   PlaceReport,
@@ -28,6 +28,7 @@ import type {
   WorldReport,
 } from './types';
 import { verifyFromStart } from './witness';
+import { WorldProofs } from './world-proofs';
 
 /** `solveRoom`'s limits, and the stage limit (ADR-0029). */
 const WORLD_DEFAULTS = { ...DEFAULTS, maxStages: 256 } as const;
@@ -115,7 +116,8 @@ interface RoomTerrain {
  *
  * Sound, not complete: every "reached" and every stage comes with one replay from the start of
  * the game that was run with `runReplayHeadless` and checked. "Unreached" means "not found
- * within the macros and limits"; nothing is proven impossible yet (A-3c).
+ * within the macros and limits", unless it carries a proven `blocker` (A-3c1, `WorldProofs`):
+ * then no input sequence gets there, with the enemies or without them.
  */
 export function solveWorld(
   packRuntime: PackRuntime,
@@ -139,6 +141,8 @@ export function solveWorld(
   const members = memberIds.map((id) => runtime.characters[id] as CharacterDef);
   const switching = canSwitch(first, runtime);
   const plans = memberPlans(runtime, members, start.feelProfile, switching, limits);
+  // Built from the pack as it is: the enemies decide where height proofs are left out.
+  const proofs = WorldProofs.of(packRuntime, start, members, switching);
   const vQuantum =
     options.vQuantum ??
     Math.max(1, Math.min(...plans.map((plan) => Math.floor(plan.feel.runSpeed / 2))));
@@ -312,7 +316,18 @@ export function solveWorld(
       const reached = reachedRuns.get(roomId);
       const footholds: PlaceReport[] = terrain.runs.map((run, index) => {
         const hit = reached?.get(index);
-        if (hit === undefined) return { ...run, status: 'unreached' };
+        const blocker = proofs.unreachable(roomId, run);
+        if (hit === undefined) {
+          return blocker === undefined
+            ? { ...run, status: 'unreached' }
+            : { ...run, status: 'unreached', blocker };
+        }
+        if (blocker !== undefined) {
+          // A verified witness stands on it: the proof is wrong (ADR-0015, ADR-0029).
+          throw new ProofError(
+            `${roomId}/${run.id} was reached, but proven unreachable (${blocker.reason})`,
+          );
+        }
         const replay = verifyFromStart(runtime, start, hit.helds, hit.world, {
           ...terrain,
           run: index,
@@ -324,11 +339,12 @@ export function solveWorld(
           witness: { replay, ticks: hit.world.tick, macros: hit.macros },
         };
       });
-      return {
-        roomId,
-        entered: stageReports.some((stage) => stage.roomId === roomId),
-        footholds,
-      };
+      const entered = stageReports.some((stage) => stage.roomId === roomId);
+      const roomProofs = proofs.proofsOf(roomId);
+      if (entered && roomProofs.noEntry) {
+        throw new ProofError(`${roomId} was entered, but proven never entered`);
+      }
+      return { roomId, entered, footholds, proofs: roomProofs };
     });
 
   const elapsed =

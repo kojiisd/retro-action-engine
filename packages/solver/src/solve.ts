@@ -84,6 +84,12 @@ function proofRules(
   // ADR-0021: a gimmick that opens widens what can be reached; the proofs assume fixed walls.
   const opens = room?.gimmicks?.some((g) => g.type === 'breakable' || g.type === 'gate') ?? false;
   if (opens) return { region: false, riseBound: Number.POSITIVE_INFINITY };
+  // ADR-0029 (A-3c1): grabbing a ladder centers the box on it without a collision check, so a
+  // box wider than a tile can end up overlapping a wall next to the ladder.
+  const T = runtime.tileSize * FX_ONE;
+  if (ladders && members.some((member) => member.collider.w > T)) {
+    return { region: false, riseBound: Number.POSITIVE_INFINITY };
+  }
   if (!switching) {
     return { region: true, riseBound };
   }

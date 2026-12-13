@@ -66,5 +66,12 @@ describe('solveWorld: the sample pack (ADR-0029, A-3b)', () => {
     expect(end.roomId).toBe('hub');
     expect(end.flags['cellar-gate-open']).toBe(true);
     expect(placeProblems(solved, report)).toEqual([]);
+
+    // A-3c1: both rooms have a region proof, but no height proof (the first room has enemies,
+    // the cellar has water), so the floors not reached stay without a proof.
+    expect(Object.fromEntries(report.rooms.map((room) => [room.roomId, room.proofs]))).toEqual({
+      cellar: { noEntry: false, region: true, height: false, heightOff: 'media' },
+      hub: { noEntry: false, region: true, height: false, heightOff: 'enemies' },
+    });
   }, 120_000);
 });

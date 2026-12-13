@@ -43,7 +43,8 @@ export class ProofError extends Error {
   }
 }
 
-const DEFAULTS = {
+/** Default limits (ADR-0015, "ソルバーの定数"); `solveWorld` uses them too. */
+export const DEFAULTS = {
   jumpHoldSamples: 4,
   maxMacroTicks: 600,
   maxNodes: 20_000,

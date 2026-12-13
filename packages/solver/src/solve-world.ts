@@ -16,6 +16,7 @@ import { FootholdIndex, mergeFootholds, standingOn } from './footholds';
 import { type Budget, groundMacros, jumpHolds, type Macro } from './macros';
 import { measureHighestJump, measureRise } from './probe';
 import { explore, type MemberPlan, pathHelds, type SearchContext } from './search';
+import { DEFAULTS } from './solve';
 import type {
   Foothold,
   PlaceReport,
@@ -27,13 +28,8 @@ import type {
 } from './types';
 import { verifyFromStart } from './witness';
 
-const DEFAULTS = {
-  jumpHoldSamples: 4,
-  maxMacroTicks: 600,
-  maxNodes: 20_000,
-  maxSteps: 50_000_000,
-  maxStages: 256,
-} as const;
+/** `solveRoom`'s limits, and the stage limit (ADR-0029). */
+const WORLD_DEFAULTS = { ...DEFAULTS, maxStages: 256 } as const;
 
 /**
  * The runtime without enemies (ADR-0029, the owner's call): no enemy, so no projectile and no
@@ -108,11 +104,11 @@ export function solveWorld(
   const startedAt = options.now?.();
   const limits: WorldReport['limits'] = {
     xQuantum: options.xQuantum ?? Math.max(FX_ONE, Math.floor((runtime.tileSize * FX_ONE) / 8)),
-    jumpHoldSamples: options.jumpHoldSamples ?? DEFAULTS.jumpHoldSamples,
-    maxMacroTicks: options.maxMacroTicks ?? DEFAULTS.maxMacroTicks,
-    maxNodes: options.maxNodes ?? DEFAULTS.maxNodes,
-    maxSteps: options.maxSteps ?? DEFAULTS.maxSteps,
-    maxStages: options.maxStages ?? DEFAULTS.maxStages,
+    jumpHoldSamples: options.jumpHoldSamples ?? WORLD_DEFAULTS.jumpHoldSamples,
+    maxMacroTicks: options.maxMacroTicks ?? WORLD_DEFAULTS.maxMacroTicks,
+    maxNodes: options.maxNodes ?? WORLD_DEFAULTS.maxNodes,
+    maxSteps: options.maxSteps ?? WORLD_DEFAULTS.maxSteps,
+    maxStages: options.maxStages ?? WORLD_DEFAULTS.maxStages,
   };
   const budget: Budget = { steps: 0, maxSteps: limits.maxSteps, exhausted: false };
 

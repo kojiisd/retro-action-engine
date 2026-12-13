@@ -179,6 +179,58 @@ describe('solveWorld: exits (ADR-0018)', () => {
     expect(placeProblems(pack, world)).toEqual([]);
   });
 
+  it('jumps across a pit whose bottom is an exit', () => {
+    // A ledge under a low ceiling, a pit whose bottom warps away, and a far ledge: falling in
+    // leaves the room, and only a jump from the very edge (or just after it) gets across.
+    const pack = worldRuntime(
+      {
+        a: {
+          rows: [
+            '............',
+            '............',
+            '............',
+            '#####.......',
+            '............',
+            '#####...####',
+            '............',
+            '############',
+          ],
+          spawns: { start: [1, 4] },
+          exits: [exit('warp', tileRect(5, 6, 3, 1), 'away', 'start')],
+        },
+        away: { rows: FLOOR, spawns: { start: [5, 4] } },
+      },
+      // The body is as tall as the gap under the ceiling: not even a hop.
+      {
+        base: {
+          walker: {
+            collider: { w: 12 * FX_ONE, h: 16 * FX_ONE, ox: -6 * FX_ONE, oy: -16 * FX_ONE },
+          },
+        },
+      },
+    );
+    const modern: StartState = { ...from('a'), feelProfile: 'modern' };
+    const world = solveWorld(pack, modern);
+    expect(stageIn(world, 'away')).toBeDefined();
+    expect(placeAt(world, 'a', 9, 5).status).toBe('reached');
+    expect(placeProblems(pack, world)).toEqual([]);
+  });
+
+  it('counts footholds of the terrain, not on top of a closed gate', () => {
+    const pack = worldRuntime({
+      room: {
+        rows: FLOOR,
+        spawns: { start: [1, 4] },
+        gimmicks: [{ objectId: 4, type: 'gate', rect: tileRect(6, 3, 1, 2), flag: 'shut' }],
+      },
+    });
+    const world = solveWorld(pack, from('room'));
+    const room = world.rooms[0];
+    // The floor is one foothold under the gate too, and the gate's top is none.
+    expect(room?.footholds.map((f) => [f.row, f.colFrom, f.colTo])).toEqual([[5, 0, 11]]);
+    expect(placeProblems(pack, world)).toEqual([]);
+  });
+
   it('solves the rooms without their enemies', () => {
     const blocker: EnemyDef = {
       id: 'blocker',
@@ -287,6 +339,83 @@ describe('solveWorld: items and flags (ADR-0021)', () => {
     expect(placeProblems(pack, report)).toEqual([]);
   });
 
+  it('starts the next stage at once when the first landing changes the key state', () => {
+    // The spawn is in the air, right over the item.
+    const pack = worldRuntime(
+      {
+        room: {
+          rows: water,
+          spawns: { start: [3, 1] },
+          gimmicks: [
+            {
+              objectId: 1,
+              type: 'pickup',
+              rect: tileRect(3, 4, 1, 1),
+              flag: 'obj:room:1',
+              itemId: 'fins',
+              count: 1,
+            },
+          ],
+        },
+      },
+      { items },
+    );
+    const report = solveWorld(pack, from('room'));
+    expect(report.stages.map((stage) => [stage.cause, stage.nodes > 0])).toEqual([
+      ['start', false],
+      ['state', true],
+    ]);
+    expect(report.stages[1]?.inventory).toEqual({ fins: 1 });
+    expect(placeAt(report, 'room', 10, 5).status).toBe('reached');
+    expect(placeProblems(pack, report)).toEqual([]);
+  });
+
+  it('starts a stage when only the items change', () => {
+    // An event zone that gives the item and sets no flag.
+    const pack = worldRuntime(
+      {
+        room: {
+          rows: water,
+          spawns: { start: [1, 4] },
+          zones: [
+            {
+              objectId: 2,
+              rect: tileRect(4, 4, 1, 1),
+              trigger: 'onZoneEnter',
+              conditions: [],
+              actions: [{ giveItem: 'fins' }],
+            },
+          ],
+        },
+      },
+      { items },
+    );
+    const report = solveWorld(pack, from('room'));
+    expect(report.stages.map((stage) => [stage.cause, stage.inventory, stage.flags])).toEqual([
+      ['start', {}, {}],
+      ['state', { fins: 1 }, {}],
+    ]);
+    expect(placeAt(report, 'room', 10, 5).status).toBe('reached');
+  });
+
+  it('keeps one stage per key state for a party that can switch', () => {
+    // Either member can touch the save point: the party switches within a stage.
+    const pack = worldRuntime(
+      {
+        room: {
+          rows: FLOOR,
+          spawns: { start: [1, 4], 'save:3': [6, 4] },
+          gimmicks: [
+            { objectId: 3, type: 'savePoint', rect: tileRect(6, 4, 1, 1), flag: 'obj:room:3' },
+          ],
+        },
+      },
+      { base: { members: ['walker', 'swimmer'], switching: { cooldownTicks: 0 } } },
+    );
+    const report = solveWorld(pack, from('room'));
+    expect(report.stages.map((stage) => stage.cause)).toEqual(['start', 'state']);
+  });
+
   it('opens an exit with a flag an event zone sets', () => {
     const rooms = (zone: boolean) => ({
       room: {
@@ -342,9 +471,8 @@ describe('solveWorld: the gate (ADR-0029)', () => {
   const floor = terrain.runs.findIndex((f) => f.row === 5);
 
   it('passes the witness the search gave', () => {
-    expect(() =>
-      verifyFromStart(pack, start, helds, expected, { ...terrain, run: 0 }),
-    ).not.toThrow();
+    expect(helds.length).toBeGreaterThan(0);
+    expect(() => verifyFromStart(pack, start, helds, expected, { ...terrain, run })).not.toThrow();
   });
 
   it('refuses a replay that ends in another state', () => {

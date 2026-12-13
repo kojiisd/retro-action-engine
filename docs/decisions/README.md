@@ -33,6 +33,7 @@
 | [ADR-0025](ADR-0025-down-effect.md) | 倒れたときの演出 | M3-4d | Accepted |
 | [ADR-0026](ADR-0026-projectiles.md) | 弾と砲台 | M3-4c | Accepted |
 | [ADR-0027](ADR-0027-save-points.md) | セーブポイント、セーブとロード | M3-5a | Accepted |
+| [ADR-0028](ADR-0028-game-over.md) | ゲームオーバーと、HP と所持品のスコープの取り下げ | M3-5b | Accepted |
 
 ## 書式
 

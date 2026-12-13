@@ -372,7 +372,7 @@ interface ItemDef {
 
 - `conditions` は省略できる（無条件）。`actions` は 1 つ以上。名前の無いイベントを `emit` すると読み込み時に拒否する。
 
-`inventory.scope` は M3-3 では `shared` だけを読む（`perCharacter` は M3-5）。`gating.subject`（無ければ `active`）は、仕掛けと出口の能力タグの条件を、操作中のキャラクター（`active`）か倒れていないメンバーのだれか（`anyInParty`）の有効なタグで判定する。有効なタグはキャラクターのタグと、持っているアイテムの `grants`（ADR-0021）。
+`inventory.scope` は `shared`（パーティで 1 つ）だけ。キャラクターごとに持つ形（`perCharacter`）は作らない（ADR-0028）。`gating.subject`（無ければ `active`）は、仕掛けと出口の能力タグの条件を、操作中のキャラクター（`active`）か倒れていないメンバーのだれか（`anyInParty`）の有効なタグで判定する。有効なタグはキャラクターのタグと、持っているアイテムの `grants`（ADR-0021）。
 
 ### 4.6 `feel.json`
 
@@ -404,7 +404,9 @@ interface ItemDef {
 
 `rules.json` の `hp` と `hazards`（M2-5、ADR-0016）:
 
-- `hp: { scope: 'perCharacter', onDeath: 'switchToAlive' | 'respawnAtSavePoint', onAllDown: 'respawnAtSavePoint' }`。無ければ HP は無い。`shared` と `gameOver` は M3-5。
+- `hp: { scope: 'perCharacter', onDeath: 'switchToAlive' | 'respawnAtSavePoint' | 'gameOver', onAllDown: 'respawnAtSavePoint' | 'gameOver' }`。無ければ HP は無い。HP はキャラクターごと（共有の `shared` は作らない、ADR-0028）。
+  - 操作中のキャラクターの HP が 0 になると（`down` があれば演出の後）、`switchToAlive` は生きているメンバーへ交代し、いなければ `onAllDown` に従う。`respawnAtSavePoint` は全員全快で最後に触れたセーブポイント（無ければ部屋に入った位置）へ戻る。`gameOver` はゲームオーバー（M3-5b、ADR-0028）。
+  - ゲームオーバーになるとゲームが止まり、窓で「つづきから」（セーブがあるとき）と「タイトルへ」（タイトルの無いパックは「はじめから」）を選ぶ。`ui.json` の無いパックはすぐに入口から始め直す。
 - `hazards: Record<string, { damage, intervalTicks, byTag?: Array<{ anyTag, damage?, intervalTicks? }> }>`。触れ続けて `intervalTicks` tick ごとに `damage` 減る。`byTag` は上から順に見て、操作中のキャラクターの有効タグにどれかが含まれる最初の要素で上書きする。
 - `hazards` があるのに `hp` が無い、タイルの `hazard` が `hazards` に無い、`hp` があるのにパーティのメンバーに `hp.max` が無い、は読み込み時のエラーにする。タイルの `medium` がプロファイルの `media` に無いのは正しい（その媒体では動きが変わらない）。
 - `hp.down`（任意、M3-4d、ADR-0025）: 倒れたときの演出。`{ blinkTicks, fallTicks, soul?: { atlas, frames: [{ frame, ticks }], riseSpeed } }`。操作中のキャラクターの HP が 0 になると、ゲームを止めて `blinkTicks` の間白く点滅し、`fallTicks` の間キャラクターの `down` アニメーション（最初のコマ。無ければ止まったときのコマ）で横たわり、魂が体の上端から `riseSpeed`（px/tick）で昇る。終わった次の tick に交代かやり直しをする。無ければこれまでどおりすぐに交代かやり直し。魂のコマが atlas に無ければ読み込み時のエラー。

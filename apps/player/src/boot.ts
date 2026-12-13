@@ -24,6 +24,7 @@ import type { Binding } from './bindings-edit';
 import { controlsHelp } from './controls-help';
 import { formatStats, LatencyMeter } from './debug';
 import { createEngineHooks, type EngineHooks } from './engine-hooks';
+import { type GameOverState, gameOverStep, gameOverView, openGameOver } from './game-over';
 import { HoldGate } from './hold-gate';
 import {
   itemLook,
@@ -206,6 +207,8 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     readonly state: SlotListState;
     readonly where?: { readonly roomId: string; readonly spawnId: string };
   } | null = null;
+  // The game over window (ADR-0028): open while not null.
+  let gameOver: GameOverState | null = null;
   let gameMenuPressed: number[] = [];
   // After closing, the resync reports a still-held menu button as pressed again: ignore `menu`
   // until it has been let go.
@@ -213,7 +216,9 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   const buffer = new InputBuffer({
     onPressed: (mask) => {
       if ((mask & MENU) !== 0) menuPressed = true;
-      if (gameMenu !== null || title !== null || slotList !== null) gameMenuPressed.push(mask);
+      if (gameMenu !== null || title !== null || slotList !== null || gameOver !== null) {
+        gameMenuPressed.push(mask);
+      }
       meter?.pressed();
     },
   });
@@ -461,6 +466,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   const loadSave = (data: SaveData) => {
     title = null;
     slotList = null;
+    gameOver = null;
     session.restart(startOf(runtime, data, NEW_GAME_SEED, session.startState.feelProfile));
     playtimeBase = data.playtimeTicks;
     lastEntrance = entranceKey();
@@ -517,14 +523,56 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       else if (result.effect === 'settings') openMenu();
     }
   };
+  // ---- the game over window (ADR-0028) ----
+  const hasSaves = () => slotContents.some((s) => s.content.kind === 'ok');
+  /** A new game at the pack's entry, from "everything released". */
+  const newGame = () => {
+    gameOver = null;
+    session.restart({ ...start, feelProfile: session.startState.feelProfile });
+    playtimeBase = 0;
+    lastEntrance = entranceKey();
+    buffer.focusLost();
+    gate.block(heldNow());
+  };
+  const openGameOverWindow = () => {
+    // Without a menu look (`ui.json`) there is no window to draw: a new game at once.
+    if (ui === undefined) {
+      newGame();
+      return;
+    }
+    gameOver = openGameOver(hasSaves(), titleDef !== undefined);
+    gameMenuPressed = [];
+  };
+  const runGameOver = () => {
+    if (gameOver === null) return;
+    const presses = gameMenuPressed;
+    gameMenuPressed = [];
+    for (const [button] of presses.flatMap((pressed) =>
+      MENU_BUTTONS.filter(([, m]) => (pressed & m) !== 0),
+    )) {
+      if (gameOver === null || slotList !== null || panel.open) break;
+      const result = gameOverStep(gameOver, button);
+      gameOver = result.state;
+      if (result.effect === 'continue') openSlots('load');
+      else if (result.effect === 'restart') newGame();
+      else if (result.effect === 'title') {
+        // Back to the title, the pack's background place behind it (ADR-0023).
+        gameOver = null;
+        title = openTitle(hasSaves());
+        session.restart({ ...first, feelProfile: session.startState.feelProfile });
+        gameMenuPressed = [];
+      }
+    }
+  };
   /** `menu` or the gear: the settings close back to the game menu, which closes the game's. */
   const toggleMenus = () => {
     if (editor?.open === true) closeEditor();
     else if (panel.open) closeMenu();
     // The save and load windows close as with cancel (ADR-0027).
     else if (slotList !== null) closeSlots();
-    // On the title, `menu` and the gear open the settings, not the game menu (ADR-0023).
-    else if (title !== null) openMenu();
+    // On the title and at game over, `menu` and the gear open the settings, not the game menu
+    // (ADR-0023, ADR-0028).
+    else if (title !== null || gameOver !== null) openMenu();
     else if (ui === undefined) openMenu();
     else if (gameMenu === null) openGame();
     else closeGame();
@@ -619,8 +667,10 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     beforeReplay: () => {
       title = null;
       slotList = null;
+      gameOver = null;
     },
     slots: () => slotList?.purpose ?? null,
+    gameOver: () => (gameOver === null ? null : (gameOver.items[gameOver.chosen] ?? null)),
     toast: () => toasts.current?.text ?? null,
   });
 
@@ -660,6 +710,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       } else if (!panel.open && editor?.open !== true) {
         if (slotList !== null) runSlots();
         else if (title !== null) runTitle();
+        else if (gameOver !== null) runGameOver();
         else runGameMenu();
       }
       gameMenuPressed = [];
@@ -669,9 +720,12 @@ export async function bootGame(options: BootOptions): Promise<Game> {
         editor?.open === true ||
         gameMenu !== null ||
         title !== null ||
-        slotList !== null;
+        slotList !== null ||
+        gameOver !== null;
       const view = session.frame(paused ? 0 : deltaMs);
       if (title === null && !session.replaying) {
+        // The game is over: its window (ADR-0028).
+        if (view.ui.gameOver && gameOver === null) openGameOverWindow();
         // `up` at a save point: the save window (ADR-0027).
         const at = view.notices.find((n) => n.kind === 'savePoint');
         if (at !== undefined && slotContents.length > 0) {
@@ -729,6 +783,9 @@ export async function bootGame(options: BootOptions): Promise<Game> {
                 width,
                 height,
               });
+            }
+            if (gameOver !== null) {
+              return gameOverView(gameOver, { ui, strings: mStrings, width, height });
             }
             if (title !== null && titleDef !== undefined) {
               return titleView(title, { ui, title: titleDef, strings: mStrings, width, height });

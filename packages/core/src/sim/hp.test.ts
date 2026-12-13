@@ -54,7 +54,8 @@ interface Options {
   /** Pool cells [col, row]. */
   readonly pool?: ReadonlyArray<readonly [number, number]>;
   readonly members?: readonly string[];
-  readonly onDeath?: 'switchToAlive' | 'respawnAtSavePoint';
+  readonly onDeath?: 'switchToAlive' | 'respawnAtSavePoint' | 'gameOver';
+  readonly onAllDown?: 'respawnAtSavePoint' | 'gameOver';
   readonly placement?: 'same' | 'spawn';
   readonly media?: boolean;
   readonly hp?: boolean;
@@ -89,7 +90,7 @@ function runtimeWith(options: Options = {}): PackRuntime {
             hp: {
               scope: 'perCharacter',
               onDeath: options.onDeath ?? 'switchToAlive',
-              onAllDown: 'respawnAtSavePoint',
+              onAllDown: options.onAllDown ?? 'respawnAtSavePoint',
             },
             hazards: { acid: ACID },
           }),
@@ -354,6 +355,136 @@ describe('going down (ADR-0025)', () => {
     expect(copy.down).toEqual(world.down);
     expect(hashWorld(copy)).toEqual(hashWorld(world));
     copy.down.since++;
+    expect(hashWorld(copy)).not.toEqual(hashWorld(world));
+  });
+});
+
+describe('game over (ADR-0028)', () => {
+  const ON_DEATH = ['switchToAlive', 'respawnAtSavePoint', 'gameOver'] as const;
+  const ON_ALL_DOWN = ['respawnAtSavePoint', 'gameOver'] as const;
+  /** Both members in the pool: the walker goes down first, then (if switched to) the swimmer. */
+  const walkerDown = ACID.intervalTicks * WALKER_HP;
+  const swimmerDown = (ACID.byTag?.[0]?.intervalTicks as number) * SWIMMER_HP;
+
+  it('follows onDeath, then onAllDown, for every pair of the two', () => {
+    for (const onDeath of ON_DEATH) {
+      for (const onAllDown of ON_ALL_DOWN) {
+        const runtime = runtimeWith({
+          pool: poolColumns(1, W - 2),
+          members: ['walker', 'swimmer'],
+          onDeath,
+          onAllDown,
+        });
+        const world = start(runtime);
+        const first = run(world, runtime, idle(walkerDown)).at(-1);
+        const label = `${onDeath} / ${onAllDown}`;
+        if (onDeath === 'gameOver') {
+          // Over at once, even with a living member.
+          expect(first?.ui.gameOver, label).toBe(true);
+          expect(world.party.activeIndex, label).toBe(0);
+          continue;
+        }
+        expect(first?.ui.gameOver, label).toBe(false);
+        if (onDeath === 'respawnAtSavePoint') {
+          // Back with full HP, whatever onAllDown says.
+          expect(world.party.hp, label).toEqual([WALKER_HP, SWIMMER_HP]);
+          continue;
+        }
+        // Switched to the swimmer; when it goes down too, onAllDown decides.
+        expect(world.party.activeIndex, label).toBe(1);
+        const last = run(world, runtime, idle(swimmerDown)).at(-1);
+        expect(last?.ui.gameOver, label).toBe(onAllDown === 'gameOver');
+        expect(world.party.hp, label).toEqual(
+          onAllDown === 'gameOver' ? [0, 0] : [WALKER_HP, SWIMMER_HP],
+        );
+      }
+    }
+  });
+
+  it('stops everything but the tick once over: the input is dropped, nothing moves', () => {
+    const runtime = runtimeWith({
+      pool: poolColumns(1, W - 2),
+      members: ['walker', 'swimmer'],
+      onDeath: 'gameOver',
+    });
+    const world = start(runtime);
+    run(world, runtime, idle(walkerDown));
+    expect(world.gameOver).toBe(true);
+    const s = world.entities;
+    const slot = s.slotOf(world.party.entityId);
+    const at = [s.x[slot], s.y[slot], s.vx[slot], s.vy[slot]];
+    const hp = [...world.party.hp];
+    const tick = world.tick;
+    const outs = run(
+      world,
+      runtime,
+      script().hold('right', 20).tap('jump').hold('switch', 5).build(40),
+    );
+    expect([s.x[slot], s.y[slot], s.vx[slot], s.vy[slot]]).toEqual(at);
+    expect(world.party.hp).toEqual(hp);
+    expect(world.party.activeIndex).toBe(0);
+    expect(world.tick).toBe(tick + 40);
+    expect(outs.every((o) => o.ui.gameOver)).toBe(true);
+  });
+
+  it('comes after the going-down effect, lying, without the soul', () => {
+    const runtime = runtimeWith({
+      pool: poolColumns(1, W - 2),
+      members: ['walker'],
+      onAllDown: 'gameOver',
+    });
+    const hp = runtime.rules.hp as NonNullable<PackRuntime['rules']['hp']>;
+    const down: DownRules = {
+      blinkTicks: 4,
+      fallTicks: 6,
+      soul: { atlas: 'fx', frames: [{ frame: 'soul', ticks: 1 }], riseSpeed: fromPx(1) },
+    };
+    const lying = {
+      ...sprite,
+      animations: {
+        ...sprite.animations,
+        down: { frames: [{ frame: 'lying', ticks: 1 }], loop: false },
+      },
+    };
+    const withDown: PackRuntime = {
+      ...runtime,
+      characters: { ...runtime.characters, walker: { ...walker, sprite: lying } },
+      rules: { ...runtime.rules, hp: { ...hp, down } },
+    };
+    const world = start(withDown);
+    run(world, withDown, idle(walkerDown));
+    const during = run(world, withDown, idle(down.blinkTicks + down.fallTicks));
+    expect(during.some((o) => o.ui.gameOver)).toBe(false);
+    expect(during.at(-1)?.render.sprites.some((sp) => sp.atlas === 'fx')).toBe(true);
+    const after = run(world, withDown, idle(30));
+    expect(after.every((o) => o.ui.gameOver)).toBe(true);
+    expect(world.down.phase).toBe('fallen');
+    const body = (o: StepOutput | undefined) =>
+      o?.render.sprites.find((sp) => sp.id === world.party.entityId);
+    expect(after.every((o) => body(o)?.frame === 'lying')).toBe(true);
+    expect(after.some((o) => o.render.sprites.some((sp) => sp.atlas === 'fx'))).toBe(false);
+    // No switch and no restart: HP stays at 0.
+    expect(world.party.hp).toEqual([0]);
+  });
+
+  it('is in the hash and copied with the World, and the same run gives the same hashes', () => {
+    const runtime = runtimeWith({
+      pool: poolColumns(1, W - 2),
+      members: ['walker'],
+      onAllDown: 'gameOver',
+    });
+    const hashes = () => {
+      const world = start(runtime);
+      return run(world, runtime, idle(walkerDown + 10)).map(() => hashWorld(world));
+    };
+    expect(hashes()).toEqual(hashes());
+    const world = start(runtime);
+    run(world, runtime, idle(walkerDown));
+    expect(world.gameOver).toBe(true);
+    const copy = cloneWorld(world);
+    expect(copy.gameOver).toBe(true);
+    expect(hashWorld(copy)).toEqual(hashWorld(world));
+    copy.gameOver = false;
     expect(hashWorld(copy)).not.toEqual(hashWorld(world));
   });
 });

@@ -29,7 +29,7 @@ roadmap の M3-3 は「フラグ、イベント（トリガ / Condition / Action
 
 - `items.json`（pack-spec 4.3）の `id`、`name`（`@strings:` 可）、`kind`、`grants?`、`stack`、`sprite` を読む。`effect`（回復など）は使うアイテムと一緒に後で読む（いまは読み込み時に拒否する）。
 - `World.inventory`: アイテムの id から個数への表。`stack` を超えては持てない（超えた分は拾っても増えない）。hash にはフラグの後に、id の順で入る。
-- `rules.inventory.scope` は `shared`（パーティで共有）だけを読む。`perCharacter` は M3-5（いまは読み込み時に拒否する）。
+- `rules.inventory.scope` は `shared`（パーティで共有）だけを読む。`perCharacter` は作らない（ADR-0028。読み込み時に拒否する）。
 - **キャラクターの有効な能力タグ** = キャラクター自身のタグ ∪ 持っている（個数が 1 以上の）アイテムの `grants`。共有の所持品なので、全員に付く。タイルの通行（`requiresAnyTag`）、媒体の操作感、仕掛けと出口の条件は、すべてこの有効なタグで判定する（ADR-0007 の「アイテムで付与」をここで実装する）。
 
 ### ゲートの評価対象（`rules.gating.subject`）

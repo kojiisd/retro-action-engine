@@ -91,10 +91,10 @@ export const rulesSchema = z.looseObject({
   }),
   hp: z
     .object({
-      // `shared` and `gameOver` come with M3-5.
+      // HP is kept per character: a shared HP is not made (ADR-0028).
       scope: z.literal('perCharacter'),
-      onDeath: z.enum(['switchToAlive', 'respawnAtSavePoint']),
-      onAllDown: z.literal('respawnAtSavePoint'),
+      onDeath: z.enum(['switchToAlive', 'respawnAtSavePoint', 'gameOver']),
+      onAllDown: z.enum(['respawnAtSavePoint', 'gameOver']),
       // The going-down effect (ADR-0025).
       down: z
         .object({
@@ -112,7 +112,8 @@ export const rulesSchema = z.looseObject({
     })
     .optional(),
   hazards: z.record(name, hazardSchema).optional(),
-  // ADR-0021. `perCharacter` comes with M3-5 (the loader says so).
+  // ADR-0021. The party shares its items: `perCharacter` is not made (ADR-0028; the loader
+  // says so).
   inventory: z.object({ scope: z.enum(['shared', 'perCharacter']) }).optional(),
   gating: z.object({ subject: z.enum(['active', 'anyInParty']) }).optional(),
   combat: z.lazy(() => combatSchema).optional(),

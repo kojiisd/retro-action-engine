@@ -46,7 +46,7 @@ M2-5 は 2 つの PR に分ける。本 ADR は前半（HP、触れると HP が
   - `medium: string`: 媒体の名前。`feel.json` の各プロファイルの `media` のキー。プロファイルに無い媒体では動きは変わらない。
   - これまでのクラス `hazard`（`damage: int` の接触ダメージ）は使われていないので廃止する。敵や棘の接触ダメージと無敵時間は M3-4 で決める。
 - **`rules.json`**
-  - `hp?: { scope: 'perCharacter', onDeath: 'switchToAlive' | 'respawnAtSavePoint', onAllDown: 'respawnAtSavePoint' }`。無ければ HP は無い（減らない、表示しない）。`scope: 'shared'` と `gameOver` は M3-5 で足す。
+  - `hp?: { scope: 'perCharacter', onDeath: 'switchToAlive' | 'respawnAtSavePoint', onAllDown: 'respawnAtSavePoint' }`。無ければ HP は無い（減らない、表示しない）。`gameOver` は M3-5b で足した。`scope: 'shared'` は作らない（ADR-0028）。
   - `hazards?: Record<string, { damage: int, intervalTicks: int, byTag?: Array<{ anyTag: string[], damage?: int, intervalTicks?: int }> }>`。`byTag` は上から順に見て、操作中のキャラクターの有効タグ（ADR-0007）にどれかが含まれる最初の要素で上書きする。
   - `hazards` があるのに `hp` が無いパック、タイルの `hazard` が `hazards` に無いパックは、読み込み時にエラーにする。
 - **`characters.json`**: `hp: { max: int }`。`rules.hp` があるパックでは、パーティの全員に必須。
@@ -100,7 +100,7 @@ M2-5 は 2 つの PR に分ける。本 ADR は前半（HP、触れると HP が
 
 - サンプルパックの水は、全員が入れる `hazard: "water"`、`medium: "water"` のタイルになる。`move:swim` は「水で HP が減るのが遅い」という意味になる。
 - `World` が変わるので、golden の 2 本を更新する（PR 本文に理由を書く）。
-- 敵の接触ダメージ、無敵時間、ノックバック（M3-4）、`scope: 'shared'`、`gameOver`、セーブポイント（M3-5）は、この形に足していく。
+- 敵の接触ダメージ、無敵時間、ノックバック（M3-4）、`gameOver`、セーブポイント（M3-5）は、この形に足していく（`scope: 'shared'` は ADR-0028 で取り下げた）。
 - 攻撃（M2-5 の後半）は別に決める。
 
 ## 要確認

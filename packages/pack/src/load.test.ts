@@ -397,6 +397,25 @@ describe('loadPack: HP, HP-draining tiles and media (ADR-0016)', () => {
     ]);
   });
 
+  it('reads gameOver for onDeath and onAllDown, and refuses a shared HP (ADR-0028)', async () => {
+    for (const [onDeath, onAllDown] of [
+      ['gameOver', 'respawnAtSavePoint'],
+      ['switchToAlive', 'gameOver'],
+    ]) {
+      const files = edit(withHazards(), 'data/rules.json', (r) => {
+        r.hp = { scope: 'perCharacter', onDeath, onAllDown };
+      });
+      const { runtime } = await loadPack(memoryFetch(files), BASE);
+      expect(runtime.rules.hp).toMatchObject({ onDeath, onAllDown });
+    }
+    const shared = edit(withHazards(), 'data/rules.json', (r) => {
+      r.hp = { scope: 'shared', onDeath: 'gameOver', onAllDown: 'gameOver' };
+    });
+    expect(await issuesOf(shared)).toEqual([
+      'data/rules.json#/hp/scope: Invalid input: expected "perCharacter"',
+    ]);
+  });
+
   it('reads the going-down effect, the soul speed in Fx, and checks the soul frames (ADR-0025)', async () => {
     const down = {
       blinkTicks: 30,
@@ -1505,7 +1524,7 @@ describe('loadPack: items, gimmicks and events (ADR-0021)', () => {
       'rooms/start.tmj#/layers/2/objects/3/properties/itemId: item "nothing" is not defined',
       'rooms/start.tmj#/layers/2/objects/4: a "gate" must be inside the room',
       'rooms/start.tmj#/layers/2/objects/5/properties/consumesItem: consumesItem of a "gate" is not supported yet',
-      'data/rules.json#/inventory/scope: "perCharacter" is not supported yet',
+      'data/rules.json#/inventory/scope: "perCharacter" is not supported (the party shares its items)',
     ]);
   });
 

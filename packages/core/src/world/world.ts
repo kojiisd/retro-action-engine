@@ -230,6 +230,8 @@ export interface World {
   down: DownState;
   /** The save point last touched (ADR-0027): where everyone comes back when all are down. */
   respawn: { roomId: string; spawnId: string } | null;
+  /** The game is over (ADR-0028): `step` only counts ticks until the app makes a new World. */
+  gameOver: boolean;
   /** Indices of the room's exits the body was on when it arrived: closed until it leaves them. */
   disarmedExits: number[];
   flags: Record<string, number | boolean>;
@@ -309,6 +311,7 @@ export function newWorld(init: WorldInit): World {
     transition: noTransition(),
     down: { phase: 'none', since: NEVER },
     respawn: null,
+    gameOver: false,
     disarmedExits: [],
     flags: {},
     inventory: {},
@@ -338,6 +341,7 @@ export function cloneWorld(world: World): World {
     transition: { ...world.transition },
     down: { ...world.down },
     respawn: world.respawn === null ? null : { ...world.respawn },
+    gameOver: world.gameOver,
     disarmedExits: [...world.disarmedExits],
     flags: { ...world.flags },
     inventory: { ...world.inventory },

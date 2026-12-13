@@ -654,12 +654,12 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
   if (Object.values(enemyDefs).some((e) => e.drops !== undefined) && rules.drops === undefined) {
     issues.error(files.rules as string, ['drops'], 'enemies with drops need rules.drops');
   }
-  // Items held per character come with saves (M3-5); the party shares them (ADR-0021).
+  // The party shares its items (ADR-0021): items held per character are not made (ADR-0028).
   if (rules.inventory?.scope === 'perCharacter') {
     issues.error(
       files.rules as string,
       ['inventory', 'scope'],
-      '"perCharacter" is not supported yet',
+      '"perCharacter" is not supported (the party shares its items)',
     );
   }
   for (const room of Object.values(rooms)) {

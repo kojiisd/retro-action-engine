@@ -45,6 +45,8 @@ export interface EngineStats {
   readonly titleItem: string | null;
   /** The save or load window open now (ADR-0027), or null. */
   readonly slots: 'save' | 'load' | null;
+  /** The game over window's item chosen now (ADR-0028), or null while it is closed. */
+  readonly gameOver: string | null;
 }
 
 /** `window.__engine` (docs/input-and-feel.md 12). Only in dev and e2e builds. */
@@ -87,6 +89,8 @@ export interface HookTargets {
   readonly beforeReplay?: () => void;
   /** The save or load window open now (ADR-0027), or null. */
   readonly slots?: () => 'save' | 'load' | null;
+  /** The game over window's item chosen now (ADR-0028), or null. */
+  readonly gameOver?: () => string | null;
 }
 
 export function createEngineHooks({
@@ -100,6 +104,7 @@ export function createEngineHooks({
   titleItem,
   beforeReplay,
   slots,
+  gameOver,
 }: HookTargets): EngineHooks {
   let pending: { reject: (error: Error) => void } | undefined;
 
@@ -153,6 +158,7 @@ export function createEngineHooks({
       title: title?.() ?? false,
       titleItem: titleItem?.() ?? null,
       slots: slots?.() ?? null,
+      gameOver: gameOver?.() ?? null,
     }),
 
     setFeelProfile(id) {

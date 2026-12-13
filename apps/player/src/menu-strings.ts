@@ -44,6 +44,16 @@ export interface MenuStrings {
     /** The message after saving. */
     readonly done: string;
   };
+  /**
+   * The game over window (ADR-0028): `title` in a pack with a title screen, `restart` (a new
+   * game from the entry) in one without.
+   */
+  readonly gameOver: {
+    readonly heading: string;
+    readonly continue: string;
+    readonly title: string;
+    readonly restart: string;
+  };
   /** The help line for a party member, by what a switch to them would do now. */
   readonly switch: Readonly<Record<SwitchCheck, string>>;
 }
@@ -77,6 +87,12 @@ const JA: MenuStrings = {
     cancel: 'やめる',
     done: 'セーブ しました',
   },
+  gameOver: {
+    heading: 'ゲームオーバー',
+    continue: 'つづきから',
+    title: 'タイトルへ',
+    restart: 'はじめから',
+  },
   switch: {
     ok: 'えらぶと こうたい します',
     active: 'いま うごかして います',
@@ -109,6 +125,12 @@ const EN: MenuStrings = {
     unusable: 'Cannot load',
     cancel: 'Cancel',
     done: 'Saved',
+  },
+  gameOver: {
+    heading: 'GAME OVER',
+    continue: 'Continue',
+    title: 'Back to title',
+    restart: 'Start over',
   },
   switch: {
     ok: 'Select to switch',

@@ -144,7 +144,7 @@ sequenceDiagram
 | 9 | `timers` | 無敵時間、アニメーションフレーム（倒した敵の演出も。ADR-0022 の改訂）、落としたものと弾の残り時間（ADR-0024、ADR-0026）、cooldown の減算 |
 | 10 | `output` | `RenderSnapshot`、`AudioCue[]`、`UiState`、`TransitionView` を生成 |
 
-部屋の移動中（`World.transition` の段階が `out` か `in`、ADR-0018）は、1〜9 を行わずに段階の tick を進め、`output` だけを行う。消える段階が終わった tick に部屋を移る。画面切替のスクロール演出で `pauseSimulation` のときも同じく、カメラの演出だけを進める（M3-2、ADR-0009 の改訂履歴）。
+部屋の移動中（`World.transition` の段階が `out` か `in`、ADR-0018）は、1〜9 を行わずに段階の tick を進め、`output` だけを行う。消える段階が終わった tick に部屋を移る。ゲームオーバー（`World.gameOver`、ADR-0028）の後は、1〜9 を行わずに tick だけを進めて `output` を行う。画面切替のスクロール演出で `pauseSimulation` のときも同じく、カメラの演出だけを進める（M3-2、ADR-0009 の改訂履歴）。
 
 ## 5. コアの内部モジュール（`packages/core/src/`）
 
@@ -155,7 +155,7 @@ sequenceDiagram
 | `hash/` | `World` の決定論的 hash（FNV-1a を 2 レーン、`[hi, lo]`、M1-2） |
 | `collision/` | 衝突グリッド、AABB、軸分離スイープ、oneway、`CollisionContext`、`movement` システム（M1-2）。slope は M5 |
 | `input/` | `InputFrame` と Action 語彙のビット（M1-3）、`EdgeBuffer`（InputBuffer の純粋部分。エッジ規則と再同期、M1-4） |
-| `sim/` | `createWorld`、`step`（システムを 4.3 の固定順で実行）、`inputIntent`、`controller`（キャラクター状態機械、操作感プロファイルの適用）、`party`（有効タグの計算、切替）（M1-3）。HP と所持品のスコープは M3 |
+| `sim/` | `createWorld`、`step`（システムを 4.3 の固定順で実行）、`inputIntent`、`controller`（キャラクター状態機械、操作感プロファイルの適用）、`party`（有効タグの計算、切替）（M1-3）。HP（キャラクターごと）と倒れたとき、ゲームオーバー（`hp`、ADR-0016、ADR-0025、ADR-0028）。所持品はパーティで 1 つ（`items`、ADR-0021） |
 | `behavior/` | BehaviorSpec の評価、Primitive と Condition の実装 |
 | `events/` | トリガ、Condition、Action、フラグストア |
 | `camera/` | screenFlip と scroll |
@@ -246,11 +246,12 @@ export interface World {
   party: PartyState;         // members, activeIndex, cooldownTicks, perCharacter HP など
   controller: ControllerState;
   animation: AnimationState; // 操作中キャラクターのスプライトの name, frame, ticks（M1-5）
-  inventory: InventoryState; // scope に応じて shared または characterId ごと
+  inventory: InventoryState; // パーティで 1 つ（ADR-0028）
   flags: Record<string, number | boolean>;
   entities: EntityStore;     // id 昇順で走査できるコンポーネント表
   transition: TransitionState; // 部屋の移動の段階（M3-1、ADR-0018）
   disarmedExits: number[];     // 部屋に着いたときに重なっていて、一度離れるまで入れない出口の番号
+  gameOver: boolean;           // ゲームオーバー（M3-5b、ADR-0028）。立つと step は tick だけを進める
 }
 
 // ---- core/sim ----

@@ -46,6 +46,8 @@ export interface UiState {
   readonly party: readonly UiMember[];
   /** The items held, in `items.json` order (ADR-0021). */
   readonly inventory: readonly UiItem[];
+  /** The game is over (ADR-0028): the app offers to continue from a save or start again. */
+  readonly gameOver: boolean;
 }
 
 /** One held item for the menu (ADR-0021). */
@@ -147,6 +149,11 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
     const moved = transitionStep(world, runtime, roomGrid);
     world.tick++;
     return output(world, runtime, moved);
+  }
+  // Once the game is over (ADR-0028) only the tick moves on, until the app makes a new World.
+  if (world.gameOver) {
+    world.tick++;
+    return output(world, runtime, false);
   }
   // So does the active character going down (ADR-0025): only the effect moves on.
   if (world.down.phase !== 'none') {
@@ -262,6 +269,7 @@ function output(
       canSwitch: canSwitch(world, runtime),
       party: uiParty(world, runtime),
       inventory: uiInventory(world, runtime),
+      gameOver: world.gameOver,
     },
     notices,
     render: renderSnapshot(world, runtime, teleported),

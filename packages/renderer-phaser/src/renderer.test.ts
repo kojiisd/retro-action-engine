@@ -183,7 +183,7 @@ describe('hudIcons', () => {
   it('shows every member, the active one marked', () => {
     expect(
       hudIcons(
-        { activeCharacterId: 'b', canSwitch: true, party: [], inventory: [] },
+        { activeCharacterId: 'b', canSwitch: true, party: [], inventory: [], gameOver: false },
         ['a', 'b'],
         runtime,
       ),
@@ -196,7 +196,7 @@ describe('hudIcons', () => {
   it('shows only the active character when switching is off', () => {
     expect(
       hudIcons(
-        { activeCharacterId: 'a', canSwitch: false, party: [], inventory: [] },
+        { activeCharacterId: 'a', canSwitch: false, party: [], inventory: [], gameOver: false },
         ['a', 'b'],
         runtime,
       ),
@@ -229,6 +229,7 @@ describe('HP in the HUD (ADR-0016)', () => {
       { id: 'b', hp: 2, hpMax: 3, alive: true },
     ],
     inventory: [],
+    gameOver: false,
   };
 
   it('gives each icon its HP and whether the member is down', () => {
@@ -273,7 +274,11 @@ describe('HP in the HUD (ADR-0016)', () => {
   });
 
   it('draws no gauge without HP', () => {
-    const icons = hudIcons({ ...ui, party: [], inventory: [] }, ['a', 'b'], runtime);
+    const icons = hudIcons(
+      { ...ui, party: [], inventory: [], gameOver: false },
+      ['a', 'b'],
+      runtime,
+    );
     expect(icons.every((i) => i.alive && i.hp === undefined)).toBe(true);
     expect(hudLayout(icons, [16, 16], 20).bars).toEqual([]);
   });

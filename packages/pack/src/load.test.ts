@@ -1624,7 +1624,7 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
     );
   });
 
-  it('refuses steps of M3-4c, unknown ones, broken references, and enemies without the rules', async () => {
+  it('refuses unknown steps and projectiles, broken references, and enemies without the rules', async () => {
     const broken = structuredClone(BEETLE) as Json;
     broken.drops = [{ itemId: 'x', chance: 1 }];
     broken.behavior.initial = 'nowhere';
@@ -1655,7 +1655,7 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
         'data/enemies.json#/enemies/0/sprite/animations: an "idle" animation is required',
         'data/enemies.json#/enemies/0/sprite/animations/walk/frames/0/frame: frame "missing" is not in atlas "people"',
         'data/enemies.json#/enemies/0/behavior/initial: state "nowhere" is not defined',
-        'data/enemies.json#/enemies/0/behavior/states/walk/actions/3/type: "shootEvery" is not supported yet (M3-4c)',
+        'data/enemies.json#/enemies/0/behavior/states/walk/actions/3/projectile: projectile "seed" is not in projectiles',
         'data/enemies.json#/enemies/0/behavior/states/walk/actions/4/type: unknown action "dance"',
         'data/enemies.json#/enemies/0/behavior/states/walk/transitions/1/to: state "gone" is not defined',
         'data/enemies.json#/enemies/0/behavior/states/rush/actions/1/name: animation "idle" is not defined',
@@ -1666,6 +1666,49 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
       ]),
     );
     expect(issues.some((i) => i.includes('enemy "ghost" is not in data/enemies.json'))).toBe(true);
+  });
+
+  it('reads projectiles and shootEvery, in Fx, and checks their frames and directions (ADR-0026)', async () => {
+    const SPORE = {
+      id: 'spore',
+      speed: 1.25,
+      damage: 5,
+      box: { w: 6, h: 6 },
+      lifetimeTicks: 240,
+      sprite: { atlas: 'people', frames: [{ frame: 'runner-idle', ticks: 6 }] },
+    };
+    const shooter = structuredClone(BEETLE) as Json;
+    shooter.behavior.states.walk.actions.push({
+      type: 'shootEvery',
+      ticks: 90,
+      projectile: 'spore',
+      direction: 'player',
+    });
+    const files = withEnemies([placed(16)], shooter);
+    (files['data/enemies.json'] as Json).projectiles = [SPORE];
+    const { runtime } = await loadPack(memoryFetch(files), BASE);
+    expect(runtime.projectiles?.spore).toEqual({
+      ...SPORE,
+      speed: 320,
+      box: { w: 6 * 256, h: 6 * 256 },
+    });
+    expect(runtime.enemies?.beetle?.behavior.states.walk?.actions.at(-1)).toEqual({
+      type: 'shootEvery',
+      ticks: 90,
+      projectile: 'spore',
+      direction: 'player',
+    });
+
+    const bad = withEnemies([placed(16)], shooter);
+    (bad['data/enemies.json'] as Json).projectiles = [
+      { ...SPORE, sprite: { atlas: 'people', frames: [{ frame: 'ghost', ticks: 6 }] } },
+    ];
+    (bad['data/enemies.json'] as Json).enemies[0].behavior.states.walk.actions.at(-1).direction =
+      'up';
+    expect(await issuesOf(bad)).toEqual([
+      'data/enemies.json#/projectiles/0/sprite/frames/0/frame: frame "ghost" is not in atlas "people"',
+      'data/enemies.json#/enemies/0/behavior/states/walk/actions/3/direction: direction must be "facing" or "player"',
+    ]);
   });
 
   describe('M3-4b (ADR-0024)', () => {

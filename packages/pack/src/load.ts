@@ -13,7 +13,7 @@ import type {
 } from '@retro-action-engine/core';
 import type { z } from 'zod';
 import { convertMotion, convertProfile, toFx } from './convert';
-import { convertCombat, convertDropRules, convertEnemies } from './enemies';
+import { convertCombat, convertDropRules, convertEnemies, convertProjectiles } from './enemies';
 import { IssueList, PackLoadError, zodIssues } from './errors';
 import { checkGimmickDefs, placeGimmicks } from './gimmicks';
 import { PathError, packUrl, resolvePackPath } from './paths';
@@ -444,12 +444,17 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     }
   }
 
-  // ---- enemies (ADR-0022) ----
+  // ---- enemies (ADR-0022) and their projectiles (ADR-0026) ----
+  const projectileDefs =
+    enemies?.projectiles !== undefined && files.enemies !== undefined
+      ? convertProjectiles(enemies.projectiles, files.enemies, framesOf, issues)
+      : undefined;
   const enemyDefs =
     enemies !== undefined && files.enemies !== undefined
       ? convertEnemies(enemies.enemies, files.enemies, framesOf, issues, {
           events: new Set(Object.keys(eventDefs)),
           items: new Set(Object.keys(itemDefs)),
+          projectiles: new Set(Object.keys(projectileDefs ?? {})),
         })
       : {};
   let roomsWithEnemies = 0;
@@ -796,6 +801,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     },
     ...(items === undefined ? {} : { items: itemDefs }),
     ...(enemies === undefined ? {} : { enemies: enemyDefs }),
+    ...(projectileDefs === undefined ? {} : { projectiles: projectileDefs }),
     ...(events === undefined ? {} : { events: eventDefs }),
     ...(camera?.roomTransition === undefined ? {} : { roomTransition: camera.roomTransition }),
     ...(camera === undefined ? {} : { camera: cameraDef(camera) }),

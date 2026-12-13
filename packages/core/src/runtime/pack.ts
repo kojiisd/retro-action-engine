@@ -163,7 +163,14 @@ export type BehaviorAction =
       readonly table: readonly number[];
     }
   /** Fires a named event of `events.json`, on the tick the state is entered. */
-  | { readonly type: 'emit'; readonly event: string };
+  | { readonly type: 'emit'; readonly event: string }
+  /** ADR-0026: a projectile every `ticks` of the state, ahead or towards the player. */
+  | {
+      readonly type: 'shootEvery';
+      readonly ticks: number;
+      readonly projectile: string;
+      readonly direction: 'facing' | 'player';
+    };
 
 /** When an enemy moves to another state (ADR-0005, ADR-0022). */
 export type BehaviorCondition =
@@ -218,6 +225,21 @@ export interface EnemyDef {
   readonly drops?: ReadonlyArray<{ readonly itemId: string; readonly chance: number }>;
   /** Shown at its feet when beaten, once through (ADR-0022 revision); none: it just vanishes. */
   readonly defeatEffect?: {
+    readonly atlas: string;
+    readonly frames: ReadonlyArray<{ readonly frame: string; readonly ticks: number }>;
+  };
+}
+
+/** A projectile (`enemies.json` `projectiles`, ADR-0026): Fx per tick and Fx for the box. */
+export interface ProjectileDef {
+  readonly id: string;
+  readonly speed: Fx;
+  /** HP the active character loses when it is hit. */
+  readonly damage: number;
+  /** Centered on the projectile. */
+  readonly box: { readonly w: Fx; readonly h: Fx };
+  readonly lifetimeTicks: number;
+  readonly sprite: {
     readonly atlas: string;
     readonly frames: ReadonlyArray<{ readonly frame: string; readonly ticks: number }>;
   };
@@ -416,6 +438,8 @@ export interface PackRuntime {
   readonly items?: Readonly<Record<string, ItemDef>>;
   /** Enemies by id (ADR-0022). */
   readonly enemies?: Readonly<Record<string, EnemyDef>>;
+  /** Projectiles by id (ADR-0026). */
+  readonly projectiles?: Readonly<Record<string, ProjectileDef>>;
   /** Named events by name (ADR-0024). */
   readonly events?: Readonly<Record<string, NamedEvent>>;
   readonly feel: Readonly<Record<string, FeelProfile>>;

@@ -199,6 +199,19 @@ export function hashWorld(world: World): WorldHash {
     h.int32(d.seq).string(d.itemId).int32(d.x).int32(d.y).int32(d.vy).int32(d.untilTick);
   }
   h.int32(world.nextDropSeq);
+  // ADR-0026: projectiles in flight, in order, then the next running number.
+  h.int32(world.projectiles.length);
+  for (const p of world.projectiles) {
+    h.int32(p.seq)
+      .string(p.projectileId)
+      .int32(p.x)
+      .int32(p.y)
+      .int32(p.vx)
+      .int32(p.vy)
+      .int32(p.bornTick)
+      .int32(p.untilTick);
+  }
+  h.int32(world.nextProjectileSeq);
 
   const store = world.entities;
   h.int32(store.count);

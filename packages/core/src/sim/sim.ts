@@ -9,7 +9,14 @@ import { bodyContext } from './blocking';
 import { cameraHoldsSimulation, cameraStep, flipProgress } from './camera';
 import { controllerStep } from './controller';
 import { dropTimerStep, moveDrops, pickupDrops } from './drops';
-import { behaviorStep, combatStep, effectStep, enemyAnimationStep, moveEnemies } from './enemies';
+import {
+  behaviorStep,
+  combatStep,
+  effectStep,
+  enemyAnimationStep,
+  hurtBody,
+  moveEnemies,
+} from './enemies';
 import { eventStep } from './events';
 import { enterRoom, exitStep, type TransitionView, transitionStep, transitionView } from './exits';
 import { gimmickStep, type Notice } from './gimmicks';
@@ -19,6 +26,7 @@ import { climbAfterMove, climbStep } from './ladder';
 import { markVisited } from './map';
 import { type RenderSnapshot, renderSnapshot } from './output';
 import { activeCharacter, canSwitch, isAlive, partyStep } from './party';
+import { moveProjectiles, projectileHits, projectileTimerStep } from './projectiles';
 
 /** One party member in the HUD (ADR-0016). */
 export interface UiMember {
@@ -197,6 +205,7 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
 
   moveEnemies(world, runtime, grid);
   moveDrops(world, runtime, grid);
+  moveProjectiles(world, runtime, grid);
 
   climbAfterMove(world, runtime, grid);
 
@@ -204,6 +213,11 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   // (ADR-0016); then the exits, unless the character was just put back (ADR-0018).
   gimmickStep(world, runtime, notices);
   combatStep(world, runtime);
+  // Projectiles (ADR-0026): the sword clears them, and one touching the body hits it.
+  const shot = projectileHits(world, runtime);
+  if (shot !== undefined && runtime.rules.combat !== undefined) {
+    hurtBody(world, runtime.rules.combat, shot.damage, shot.fromX, shot.sameX);
+  }
   pickupDrops(world, runtime, notices);
   const placed = hpStep(world, runtime, roomGrid);
   const entered = !placed && exitStep(world, runtime, roomGrid, intent);
@@ -226,6 +240,7 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   enemyAnimationStep(world, runtime);
   effectStep(world, runtime);
   dropTimerStep(world);
+  projectileTimerStep(world);
 
   world.tick++;
   return output(world, runtime, teleported || placed || entered, notices);

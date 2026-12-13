@@ -117,6 +117,22 @@ export interface DropState {
   readonly untilTick: number;
 }
 
+/** A projectile in flight (ADR-0026): straight on until it hits something or its time is up. */
+export interface ProjectileState {
+  /** Running number, from `World.nextProjectileSeq`. */
+  readonly seq: number;
+  readonly projectileId: string;
+  /** Center, Fx. */
+  x: number;
+  y: number;
+  /** Fx per tick. */
+  readonly vx: number;
+  readonly vy: number;
+  /** The tick it was shot on, and the tick it goes away on. */
+  readonly bornTick: number;
+  readonly untilTick: number;
+}
+
 /** Animation of the party entity's sprite. Advanced by the `timers` system, one tick at a time. */
 export interface AnimationState {
   /** Animation name in the active character's sprite ('' before the first tick). */
@@ -234,6 +250,10 @@ export interface World {
   drops: DropState[];
   /** Running number of the next drop. */
   nextDropSeq: number;
+  /** Projectiles in flight, in the order they were shot (ADR-0026). */
+  projectiles: ProjectileState[];
+  /** Running number of the next projectile. */
+  nextProjectileSeq: number;
   entities: EntityStore;
 }
 
@@ -296,6 +316,8 @@ export function newWorld(init: WorldInit): World {
     nextEffectSeq: 0,
     drops: [],
     nextDropSeq: 0,
+    projectiles: [],
+    nextProjectileSeq: 0,
     entities: new EntityStore(),
   };
 }
@@ -324,6 +346,8 @@ export function cloneWorld(world: World): World {
     nextEffectSeq: world.nextEffectSeq,
     drops: world.drops.map((d) => ({ ...d })),
     nextDropSeq: world.nextDropSeq,
+    projectiles: world.projectiles.map((p) => ({ ...p })),
+    nextProjectileSeq: world.nextProjectileSeq,
     entities: world.entities.clone(),
   };
 }

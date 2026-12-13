@@ -31,6 +31,7 @@
 | [ADR-0023](ADR-0023-title-screen.md) | タイトル画面 | M3-7 | Accepted |
 | [ADR-0024](ADR-0024-enemy-behaviors-and-drops.md) | 敵の残りの動き、フラグの条件、イベント、ドロップ | M3-4b | Accepted |
 | [ADR-0025](ADR-0025-down-effect.md) | 倒れたときの演出 | M3-4d | Accepted |
+| [ADR-0026](ADR-0026-projectiles.md) | 弾と砲台 | M3-4c | Accepted |
 
 ## 書式
 

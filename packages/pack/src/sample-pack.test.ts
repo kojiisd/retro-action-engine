@@ -651,6 +651,38 @@ describe('packs/sample', () => {
     expect(world.party.activeIndex).toBe(1);
   });
 
+  it('has a turret on a shelf that turns to the body and shoots at it (ADR-0026)', () => {
+    const turrets = (runtime.rooms.hub?.enemies ?? []).filter((e) => e.enemyId === 'turret');
+    expect(turrets).toHaveLength(1);
+    const orb = runtime.projectiles?.orb;
+    if (orb === undefined) throw new Error('no orb');
+    const world = createWorld(runtime, {
+      ...(runtime.entry as { roomId: string; spawnId: string }),
+      seed: 1,
+      feelProfile: runtime.feelDefault as string,
+    });
+    const turret = world.enemies.find((e) => e.enemyId === 'turret') as {
+      id: number;
+      facing: number;
+    };
+    const s = world.entities;
+    const body = s.slotOf(world.party.entityId);
+    const T = runtime.tileSize;
+    // Stand on the shelf to its right: it turns round and shoots right, at the body.
+    const tx = s.x[s.slotOf(turret.id)] as number;
+    const full = world.party.hp[0] as number;
+    let hit = false;
+    for (let i = 0; i < 300 && !hit; i++) {
+      s.x[body] = tx + fromPx(T * 4);
+      s.y[body] = s.y[s.slotOf(turret.id)] as number;
+      step(world, script().build(1)[0] as Frames[number], runtime);
+      hit = (world.party.hp[0] as number) < full;
+    }
+    expect(turret.facing).toBe(1);
+    expect(hit).toBe(true);
+    expect(world.party.hp[0]).toBe(full - orb.damage);
+  });
+
   it('drops a heart now and then: picking one up gives back some HP (ADR-0024)', () => {
     const heart = runtime.items?.heart;
     expect(heart?.heal).toBe(30);

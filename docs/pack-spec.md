@@ -194,7 +194,7 @@ interface EnemyDef {
 }
 ```
 
-`sprite.animations` には `idle` が要る（ほかは `setAnim` で切り替える）。M3-4b（ADR-0024）の時点で動かないのは `shootEvery`（M3-4c）だけで、読み込み時に拒否する。距離は体の中心どうしの横と縦の差の大きい方（px）。`drops` を持つ敵がいるパックは `rules.json` の `drops` が要る。
+`sprite.animations` には `idle` が要る（ほかは `setAnim` で切り替える）。M3-4c（ADR-0026）で下の一覧はすべて動く。距離は体の中心どうしの横と縦の差の大きい方（px）。`drops` を持つ敵がいるパックは `rules.json` の `drops` が要る。
 
 Primitive と Condition の一覧（エンジン同梱。追加時は本書と ADR-0005 を更新する）:
 
@@ -207,7 +207,7 @@ Primitive と Condition の一覧（エンジン同梱。追加時は本書と A
 | `chase` | `speed`, `range`, `axis?: "x" \| "both"` | 範囲内のプレイヤーへ水平移動。`both` は縦にも同じ速さで寄る（落ちない敵向け。ADR-0024） |
 | `flee` | `speed`, `range` | 範囲内のプレイヤーから横に離れる。範囲の外では止まる |
 | `jumpEvery` | `ticks`, `velocity` | 状態に入ってからの経過が `ticks` の倍数（0 を除く）で、地面にいればジャンプ |
-| `shootEvery` | `ticks`, `projectile`, `direction: "facing" \| "player"` | 周期的に弾を出す（M3-4c） |
+| `shootEvery` | `ticks`, `projectile`, `direction: "facing" \| "player"` | 状態に入ってからの経過が `ticks` の倍数（0 を除く）で、箱の中心から弾を出す。`facing` は向きへ横に、`player` は体へ 8 方向（ADR-0026） |
 | `sineFloat` | `amplitude`, `periodTicks`, `table` | 上下にゆれる。`table` は 1 周期を等分した -256〜256 の整数（256 が `amplitude` の 1 倍、2 個以上）。縦の速さに足す（`chase` の `both` に重ねられる） |
 | `bounce` | `velocity` | 着地で跳ねる |
 | `faceTarget` | なし | プレイヤーの方を向く |
@@ -249,6 +249,23 @@ Primitive と Condition の一覧（エンジン同梱。追加時は本書と A
   ]
 }
 ```
+
+弾（`enemies.json` の `projectiles`、M3-4c、ADR-0026）:
+
+```ts
+interface ProjectileDef {
+  id: string;
+  speed: number;                  // px/tick
+  damage: number;                 // 体に当たったときに減る HP
+  box: { w: number; h: number };  // 当たり判定（px）。弾の中心に置く。絵は箱の下端の中央に描く
+  lifetimeTicks: number;
+  sprite: { atlas: string; frames: Array<{ frame: string; ticks: number }> }; // 出してからの tick で繰り返す
+}
+```
+
+- 重力は無くまっすぐ進み、壁、床、天井（閉じた仕掛けも）に当たると消える。すり抜け床は通る。
+- 体に当たると敵に触れたときと同じ扱いで消える（無敵の間は通り抜ける）。剣で消せる。時間か部屋に入ると消える。
+- `player` の斜めは各軸 `speed × 181 / 256`（1/√2 の近似）。
 
 ### 4.3 `items.json`
 

@@ -138,6 +138,8 @@ export function hashWorld(world: World): WorldHash {
   h.int32(down.phase === 'none' ? 0 : down.phase === 'blink' ? 1 : 2).int32(down.since);
   // ADR-0027: the save point to come back to ('' when none).
   h.string(world.respawn?.roomId ?? '').string(world.respawn?.spawnId ?? '');
+  // ADR-0028: the game is over.
+  h.int32(world.gameOver ? 1 : 0);
   h.int32(world.disarmedExits.length);
   for (const index of world.disarmedExits) {
     h.int32(index);

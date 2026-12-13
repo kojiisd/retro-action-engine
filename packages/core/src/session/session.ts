@@ -241,6 +241,7 @@ export class GameSession {
       canSwitch: canSwitch(this.world, this.runtime),
       party: uiParty(this.world, this.runtime),
       inventory: uiInventory(this.world, this.runtime),
+      gameOver: this.world.gameOver,
     };
   }
 }

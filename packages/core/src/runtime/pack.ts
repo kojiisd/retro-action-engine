@@ -59,13 +59,19 @@ export interface PartyRules {
   };
 }
 
-/** HP rules (ADR-0007, the part ADR-0016 brings forward). Without them there is no HP. */
+/**
+ * HP rules (ADR-0007, ADR-0016, ADR-0028). Without them there is no HP. HP is kept per character
+ * (a shared HP is not made, ADR-0028).
+ */
 export interface HpRules {
   readonly scope: 'perCharacter';
   /** When the active character's HP reaches 0. */
-  readonly onDeath: 'switchToAlive' | 'respawnAtSavePoint';
-  /** When no member is left: back where the party entered the room (no save points yet). */
-  readonly onAllDown: 'respawnAtSavePoint';
+  readonly onDeath: 'switchToAlive' | 'respawnAtSavePoint' | 'gameOver';
+  /**
+   * When no member is left with `switchToAlive`: back at the save point last touched (else where
+   * the party entered the room, ADR-0027), or the game is over (ADR-0028).
+   */
+  readonly onAllDown: 'respawnAtSavePoint' | 'gameOver';
   /** The going-down effect (ADR-0025). Without it the switch or the restart comes at once. */
   readonly down?: DownRules;
 }

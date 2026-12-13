@@ -145,6 +145,8 @@ const SOUL_ID = -3_000_000;
 function soulSprite(world: World, runtime: PackRuntime, top: number): RenderSprite | undefined {
   const soul = runtime.rules.hp?.down?.soul;
   if (world.down.phase !== 'fallen' || soul === undefined || soul.frames.length === 0) return;
+  // Not once the game is over (ADR-0028): it would rise for ever.
+  if (world.gameOver) return;
   // `output` runs after the tick was counted: the phase began on `since`, shown at `since + 1`.
   const elapsed = world.tick - 1 - world.down.since;
   const cycle = soul.frames.reduce((sum, f) => sum + f.ticks, 0);

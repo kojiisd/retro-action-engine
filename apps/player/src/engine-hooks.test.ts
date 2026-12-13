@@ -94,6 +94,7 @@ describe('window.__engine hooks', () => {
       title: false,
       titleItem: null,
       slots: null,
+      gameOver: null,
     });
     expect(() => hooks.setFeelProfile('turbo')).toThrow(/not in the pack/);
   });

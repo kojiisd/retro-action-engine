@@ -118,7 +118,8 @@ export function hpStep(world: World, runtime: PackRuntime, gridOf: GridOf): bool
   // ---- Down ----
   party.hazardId = '';
   party.hazardTicks = 0;
-  // With the going-down effect (ADR-0025) the switch or the restart waits until it is over.
+  // With the going-down effect (ADR-0025) the switch, the restart or the end of the game waits
+  // until it is over.
   if (rules.down !== undefined) {
     // From the next tick on: this one already ran the other systems.
     world.down = { phase: 'blink', since: world.tick + 1 };
@@ -128,7 +129,35 @@ export function hpStep(world: World, runtime: PackRuntime, gridOf: GridOf): bool
     s.vy[slot] = 0;
     return false;
   }
+  if (endsGame(world, runtime)) {
+    endGame(world);
+    return false;
+  }
   return afterDown(world, runtime, gridOf);
+}
+
+/**
+ * Whether the active character going down ends the game (ADR-0028): `onDeath: 'gameOver'`, or
+ * no living member to switch to and `onAllDown: 'gameOver'`.
+ */
+function endsGame(world: World, runtime: PackRuntime): boolean {
+  const rules = runtime.rules.hp;
+  if (rules === undefined) return false;
+  if (rules.onDeath === 'gameOver') return true;
+  return (
+    rules.onDeath === 'switchToAlive' &&
+    nextAlive(world) === undefined &&
+    rules.onAllDown === 'gameOver'
+  );
+}
+
+/** The game is over (ADR-0028): the body stays where it is, still. */
+function endGame(world: World): void {
+  world.gameOver = true;
+  const s = world.entities;
+  const slot = s.slotOf(world.party.entityId);
+  s.vx[slot] = 0;
+  s.vy[slot] = 0;
 }
 
 /**
@@ -146,13 +175,18 @@ export function downStep(world: World, runtime: PackRuntime, gridOf: GridOf): bo
     return false;
   }
   if (spent < (rules?.fallTicks ?? 0)) return false;
+  // The game is over (ADR-0028): the character stays lying (the soul is no longer drawn).
+  if (endsGame(world, runtime)) {
+    endGame(world);
+    return false;
+  }
   world.down = { phase: 'none', since: NEVER };
   return afterDown(world, runtime, gridOf);
 }
 
 /**
- * After the active character went down (ADR-0016): switch to a living member, or everyone back
- * where the party entered the room with full HP.
+ * After the active character went down (ADR-0016), when the game goes on: switch to a living
+ * member, or everyone back at the save point (or where the party entered the room) with full HP.
  */
 function afterDown(world: World, runtime: PackRuntime, gridOf: GridOf): boolean {
   const rules = runtime.rules.hp;

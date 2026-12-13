@@ -519,6 +519,46 @@
         "w": 16,
         "h": 24
       }
+    },
+    "explorer/down": {
+      "frame": {
+        "x": 0,
+        "y": 96,
+        "w": 32,
+        "h": 24
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 24
+      }
+    },
+    "diver/down": {
+      "frame": {
+        "x": 32,
+        "y": 96,
+        "w": 32,
+        "h": 24
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 24
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 24
+      }
     }
   },
   "meta": {
@@ -526,7 +566,7 @@
     "format": "RGBA8888",
     "size": {
       "w": 192,
-      "h": 96
+      "h": 120
     },
     "scale": "1"
   }

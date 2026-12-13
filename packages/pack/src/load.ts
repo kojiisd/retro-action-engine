@@ -3,6 +3,7 @@ import type {
   CameraDef,
   CharacterDef,
   FeelProfile,
+  HpRules,
   ItemDef,
   NamedEvent,
   PackRuntime,
@@ -587,6 +588,29 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
         );
       }
     });
+    // The soul's frames are in its atlas (ADR-0025).
+    const soul = rules.hp.down?.soul;
+    if (soul !== undefined) {
+      const at = ['hp', 'down', 'soul'];
+      const frames = framesOf(soul.atlas);
+      if (frames === undefined) {
+        issues.error(
+          files.rules as string,
+          [...at, 'atlas'],
+          `atlas "${soul.atlas}" is not listed in pack.json files.atlases`,
+        );
+      } else {
+        soul.frames.forEach((f, i) => {
+          if (!frames.has(f.frame)) {
+            issues.error(
+              files.rules as string,
+              [...at, 'frames', i, 'frame'],
+              `frame "${f.frame}" is not in atlas "${soul.atlas}"`,
+            );
+          }
+        });
+      }
+    }
   } else if (rules.hazards !== undefined) {
     issues.error(files.rules as string, ['hazards'], 'hazards need rules.hp');
   }
@@ -764,7 +788,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     feel: profiles,
     rules: {
       party: rules.party,
-      ...(rules.hp === undefined ? {} : { hp: rules.hp }),
+      ...(rules.hp === undefined ? {} : { hp: hpRules(rules.hp) }),
       ...(rules.hazards === undefined ? {} : { hazards: rules.hazards }),
       ...(rules.gating === undefined ? {} : { gating: rules.gating }),
       ...(rules.combat === undefined ? {} : { combat: convertCombat(rules.combat) }),
@@ -779,6 +803,28 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     ...(uiDef === undefined ? {} : { ui: uiDef }),
   };
   return { runtime, warnings: issues.warnings };
+}
+
+/** `rules.hp` as core reads it: the soul's speed in Fx (ADR-0025). */
+function hpRules(raw: z.infer<typeof rulesSchema>['hp'] & object): HpRules {
+  const { down, ...rest } = raw;
+  if (down === undefined) return rest;
+  const { soul, ...times } = down;
+  return {
+    ...rest,
+    down: {
+      ...times,
+      ...(soul === undefined
+        ? {}
+        : {
+            soul: {
+              atlas: soul.atlas,
+              frames: soul.frames.map((f) => ({ frame: f.frame, ticks: f.ticks })),
+              riseSpeed: toFx(soul.riseSpeed),
+            },
+          }),
+    },
+  };
 }
 
 /** `camera.json` as core reads it (ADR-0009): defaults filled in. */

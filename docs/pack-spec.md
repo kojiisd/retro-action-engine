@@ -388,6 +388,7 @@ interface ItemDef {
 - `hp: { scope: 'perCharacter', onDeath: 'switchToAlive' | 'respawnAtSavePoint', onAllDown: 'respawnAtSavePoint' }`。無ければ HP は無い。`shared` と `gameOver` は M3-5。
 - `hazards: Record<string, { damage, intervalTicks, byTag?: Array<{ anyTag, damage?, intervalTicks? }> }>`。触れ続けて `intervalTicks` tick ごとに `damage` 減る。`byTag` は上から順に見て、操作中のキャラクターの有効タグにどれかが含まれる最初の要素で上書きする。
 - `hazards` があるのに `hp` が無い、タイルの `hazard` が `hazards` に無い、`hp` があるのにパーティのメンバーに `hp.max` が無い、は読み込み時のエラーにする。タイルの `medium` がプロファイルの `media` に無いのは正しい（その媒体では動きが変わらない）。
+- `hp.down`（任意、M3-4d、ADR-0025）: 倒れたときの演出。`{ blinkTicks, fallTicks, soul?: { atlas, frames: [{ frame, ticks }], riseSpeed } }`。操作中のキャラクターの HP が 0 になると、ゲームを止めて `blinkTicks` の間白く点滅し、`fallTicks` の間キャラクターの `down` アニメーション（最初のコマ。無ければ止まったときのコマ）で横たわり、魂が体の上端から `riseSpeed`（px/tick）で昇る。終わった次の tick に交代かやり直しをする。無ければこれまでどおりすぐに交代かやり直し。魂のコマが atlas に無ければ読み込み時のエラー。
 
 ### 4.7 `input.json`
 

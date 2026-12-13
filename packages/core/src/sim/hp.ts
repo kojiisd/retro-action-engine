@@ -2,7 +2,7 @@ import { tileClassAt } from '../collision/grid';
 import { moveBody } from '../collision/move';
 import type { HazardDef, PackRuntime } from '../runtime/pack';
 import type { TileClass } from '../runtime/tile';
-import { newControllerState, type World } from '../world/world';
+import { NEVER, newControllerState, type World } from '../world/world';
 import { cancelAttack } from './attack';
 import { bodyContext } from './blocking';
 import { placeEnemies } from './enemies';
@@ -117,7 +117,46 @@ export function hpStep(world: World, runtime: PackRuntime, gridOf: GridOf): bool
   // ---- Down ----
   party.hazardId = '';
   party.hazardTicks = 0;
-  const next = rules.onDeath === 'switchToAlive' ? nextAlive(world) : undefined;
+  // With the going-down effect (ADR-0025) the switch or the restart waits until it is over.
+  if (rules.down !== undefined) {
+    // From the next tick on: this one already ran the other systems.
+    world.down = { phase: 'blink', since: world.tick + 1 };
+    const s = world.entities;
+    const slot = s.slotOf(party.entityId);
+    s.vx[slot] = 0;
+    s.vy[slot] = 0;
+    return false;
+  }
+  return afterDown(world, runtime, gridOf);
+}
+
+/**
+ * The going-down effect while it is on (ADR-0025), instead of the other systems: `blink` for
+ * `blinkTicks` ticks, then `fallen` for `fallTicks`, then, on the next tick, the switch or the
+ * restart. Returns true when the body was moved without travelling.
+ */
+export function downStep(world: World, runtime: PackRuntime, gridOf: GridOf): boolean {
+  const rules = runtime.rules.hp?.down;
+  const down = world.down;
+  // Ticks spent in the phase before this one.
+  const spent = world.tick - down.since;
+  if (down.phase === 'blink') {
+    if (spent >= (rules?.blinkTicks ?? 0)) world.down = { phase: 'fallen', since: world.tick };
+    return false;
+  }
+  if (spent < (rules?.fallTicks ?? 0)) return false;
+  world.down = { phase: 'none', since: NEVER };
+  return afterDown(world, runtime, gridOf);
+}
+
+/**
+ * After the active character went down (ADR-0016): switch to a living member, or everyone back
+ * where the party entered the room with full HP.
+ */
+function afterDown(world: World, runtime: PackRuntime, gridOf: GridOf): boolean {
+  const rules = runtime.rules.hp;
+  const party = world.party;
+  const next = rules?.onDeath === 'switchToAlive' ? nextAlive(world) : undefined;
   const s = world.entities;
   const slot = s.slotOf(party.entityId);
   if (next !== undefined) {

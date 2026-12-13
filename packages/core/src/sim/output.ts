@@ -98,18 +98,26 @@ export function renderSnapshot(
           h: toPxFloor(box.y + box.h - 1) - toPxFloor(box.y) + 1,
         });
       }
+      // Going down (ADR-0025): flashing where it stopped, then lying (its `down` picture).
+      const down = world.down.phase;
+      const lying = down === 'fallen' ? sprite.animations.down?.frames[0]?.frame : undefined;
       sprites.push({
         id: world.party.entityId,
         atlas: sprite.atlas,
-        frame: (frame as { frame: string }).frame,
+        frame: lying ?? (frame as { frame: string }).frame,
         x: toPxFloor(s.x[slot] as number),
         y: toPxFloor(s.y[slot] as number),
         flipX: world.controller.facing < 0,
         depth: 0,
-        // Blinks every four ticks while it cannot be hurt (ADR-0022).
-        visible: !(world.tick < world.controller.invulnUntilTick && ((world.tick >> 2) & 1) === 1),
+        // Blinks every four ticks while it cannot be hurt (ADR-0022), but not while going down.
+        visible:
+          down !== 'none' ||
+          !(world.tick < world.controller.invulnUntilTick && ((world.tick >> 2) & 1) === 1),
         teleported,
+        ...(down === 'blink' ? { flash: ((world.tick >> 2) & 1) === 0 } : {}),
       });
+      const soul = soulSprite(world, runtime, top);
+      if (soul !== undefined) sprites.push(soul);
     }
   }
   // The enemies (ADR-0022), after the party entity: their ids are higher.
@@ -123,6 +131,41 @@ export function renderSnapshot(
     sprites,
     colliders,
     hitboxes,
+  };
+}
+
+/** Sprite id of the soul rising from a character gone down (ADR-0025). */
+const SOUL_ID = -3_000_000;
+
+/**
+ * The soul while the active character lies down (ADR-0025): from the body's top (`top`, Fx),
+ * rising at `riseSpeed`, its frames in a loop.
+ */
+function soulSprite(world: World, runtime: PackRuntime, top: number): RenderSprite | undefined {
+  const soul = runtime.rules.hp?.down?.soul;
+  if (world.down.phase !== 'fallen' || soul === undefined || soul.frames.length === 0) return;
+  // `output` runs after the tick was counted: the phase began on `since`, shown at `since + 1`.
+  const elapsed = world.tick - 1 - world.down.since;
+  const cycle = soul.frames.reduce((sum, f) => sum + f.ticks, 0);
+  let t = cycle > 0 ? elapsed % cycle : 0;
+  let frame = soul.frames[0] as { frame: string; ticks: number };
+  for (const f of soul.frames) {
+    frame = f;
+    if (t < f.ticks) break;
+    t -= f.ticks;
+  }
+  const s = world.entities;
+  const slot = s.slotOf(world.party.entityId);
+  return {
+    id: SOUL_ID,
+    atlas: soul.atlas,
+    frame: frame.frame,
+    x: toPxFloor(s.x[slot] as number),
+    y: toPxFloor(top - soul.riseSpeed * Math.max(0, elapsed)),
+    flipX: false,
+    depth: 1,
+    visible: true,
+    teleported: elapsed <= 0,
   };
 }
 

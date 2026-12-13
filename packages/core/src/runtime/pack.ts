@@ -66,6 +66,19 @@ export interface HpRules {
   readonly onDeath: 'switchToAlive' | 'respawnAtSavePoint';
   /** When no member is left: back where the party entered the room (no save points yet). */
   readonly onAllDown: 'respawnAtSavePoint';
+  /** The going-down effect (ADR-0025). Without it the switch or the restart comes at once. */
+  readonly down?: DownRules;
+}
+
+/** `rules.hp.down` (ADR-0025): ticks for the phases, Fx per tick for the soul. */
+export interface DownRules {
+  readonly blinkTicks: number;
+  readonly fallTicks: number;
+  readonly soul?: {
+    readonly atlas: string;
+    readonly frames: ReadonlyArray<{ readonly frame: string; readonly ticks: number }>;
+    readonly riseSpeed: Fx;
+  };
 }
 
 /** One kind of HP-draining tile (ADR-0016). */

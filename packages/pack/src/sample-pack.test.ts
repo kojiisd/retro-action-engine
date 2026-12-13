@@ -624,6 +624,33 @@ describe('packs/sample', () => {
     expect(s.y[batSlot()] as number).toBeGreaterThan(y0);
   });
 
+  it('goes down with an effect: stopped, lying, the soul rising, then the other member (ADR-0025)', () => {
+    const down = runtime.rules.hp?.down;
+    if (down === undefined) throw new Error('no down effect');
+    // Every member has a lying picture.
+    for (const id of runtime.rules.party.members) {
+      expect(runtime.characters[id]?.sprite?.animations.down?.frames.length).toBeGreaterThan(0);
+    }
+    // Run the first member out of HP: the effect, then the second member takes over.
+    const world = createWorld(runtime, {
+      ...(runtime.entry as { roomId: string; spawnId: string }),
+      seed: 1,
+      feelProfile: runtime.feelDefault as string,
+    });
+    world.party.hp[0] = 0;
+    step(world, script().build(1)[0] as Frames[number], runtime);
+    expect(world.down.phase).toBe('blink');
+    const outs: StepOutput[] = [];
+    for (let i = 0; i < down.blinkTicks + down.fallTicks + 1; i++) {
+      outs.push(step(world, script().build(1)[0] as Frames[number], runtime));
+    }
+    expect(
+      outs.some((o) => o.render.sprites.some((sp) => sp.frame === down.soul?.frames[0]?.frame)),
+    ).toBe(true);
+    expect(world.down.phase).toBe('none');
+    expect(world.party.activeIndex).toBe(1);
+  });
+
   it('drops a heart now and then: picking one up gives back some HP (ADR-0024)', () => {
     const heart = runtime.items?.heart;
     expect(heart?.heal).toBe(30);

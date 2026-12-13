@@ -90,7 +90,10 @@ async function drownReplay() {
   const hp = runtime.characters.explorer?.hp?.max ?? 0;
   if (hazard === undefined || hp === 0) throw new Error('the explorer did not reach the water');
   const recorder = new Recorder();
-  for (const frame of [...frames, ...script().build(hazard.intervalTicks * (hp + 1))]) {
+  // Then the going-down effect, if the pack has one (ADR-0025), and the switch after it.
+  const down = runtime.rules.hp?.down;
+  const effect = down === undefined ? 0 : down.blinkTicks + down.fallTicks + 1;
+  for (const frame of [...frames, ...script().build(hazard.intervalTicks * (hp + 1) + effect)]) {
     recorder.push(frame);
   }
   const file = recorder.toFile(runtime, start);

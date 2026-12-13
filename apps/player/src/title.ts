@@ -10,29 +10,35 @@ import type { MenuStrings } from './menu-strings';
  * open the settings).
  */
 
-export const TITLE_ITEMS = ['start', 'settings'] as const;
-export type TitleItem = (typeof TITLE_ITEMS)[number];
+export type TitleItem = 'continue' | 'start' | 'settings';
 
 export interface TitleState {
-  /** Index in TITLE_ITEMS. */
+  /** The items shown: `continue` first when there is a save to continue from (ADR-0027). */
+  readonly items: readonly TitleItem[];
+  /** Index in `items`. */
   readonly chosen: number;
 }
 
-export const OPEN_TITLE: TitleState = { chosen: 0 };
+/** The title as it opens: on `continue` when there is a save, else on `start`. */
+export function openTitle(hasSaves: boolean): TitleState {
+  return { items: hasSaves ? ['continue', 'start', 'settings'] : ['start', 'settings'], chosen: 0 };
+}
+
+export const OPEN_TITLE: TitleState = openTitle(false);
 
 /** One menu button on the title: up and down move (wrapping round), confirm picks the item. */
 export function titleStep(
   state: TitleState,
   button: MenuButton,
 ): { readonly state: TitleState; readonly effect?: TitleItem } {
-  const n = TITLE_ITEMS.length;
+  const n = state.items.length;
   switch (button) {
     case 'up':
-      return { state: { chosen: (state.chosen + n - 1) % n } };
+      return { state: { ...state, chosen: (state.chosen + n - 1) % n } };
     case 'down':
-      return { state: { chosen: (state.chosen + 1) % n } };
+      return { state: { ...state, chosen: (state.chosen + 1) % n } };
     case 'confirm':
-      return { state, effect: TITLE_ITEMS[state.chosen] as TitleItem };
+      return { state, effect: state.items[state.chosen] as TitleItem };
     default:
       return { state };
   }
@@ -59,7 +65,7 @@ export function titleView(
   const { font, colors } = ui;
   const line = font.cellH + 4;
   const logoY = Math.max(4, Math.floor(height * 0.22));
-  const labels = TITLE_ITEMS.map((item) => strings.title[item]);
+  const labels = state.items.map((item) => strings.title[item]);
   const listW = Math.max(...labels.map((label) => textWidth(font, label)));
   const listX = (width - listW) >> 1;
   const listY = Math.max(logoY + title.logo.h + 16, Math.floor(height * 0.58));

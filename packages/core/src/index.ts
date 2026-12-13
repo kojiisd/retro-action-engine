@@ -115,6 +115,7 @@ export type {
   NamedEvent,
   PackRuntime,
   PartyRules,
+  Progress,
   ProjectileDef,
   RenderLayerData,
   RoomData,
@@ -134,7 +135,7 @@ export { animationStep, attackTicks, movementAnimation, resolveAnimation } from 
 export { closedCells, flagSet } from './sim/blocking';
 export { cameraView, isActive, type PxRect, snapCamera, viewSize } from './sim/camera';
 export { enterRoom, type TransitionView, transitionView } from './sim/exits';
-export type { Notice } from './sim/gimmicks';
+export { type Notice, savePointSpawnId } from './sim/gimmicks';
 export { type Intent, inputIntent } from './sim/intent';
 export { activeTags, tagsOf } from './sim/items';
 export { type RoomMap, roomMap, screenGrid } from './sim/map';
@@ -145,6 +146,7 @@ export {
   renderSnapshot,
 } from './sim/output';
 export { activeCharacter, canSwitch, isAlive, type SwitchCheck, switchCheck } from './sim/party';
+export { applyProgress, progressOf } from './sim/progress';
 export {
   createWorld,
   currentFeel,

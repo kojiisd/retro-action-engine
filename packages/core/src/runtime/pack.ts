@@ -104,6 +104,11 @@ export interface RulesDef {
   readonly combat?: CombatRules;
   /** What beaten enemies drop (ADR-0024). Needed by packs with enemy `drops`. */
   readonly drops?: DropRules;
+  /** Saves (ADR-0027): slots and autosave. Filled by `pack`; core does not use it. */
+  readonly save?: {
+    readonly slots: number;
+    readonly autosave: { readonly onRoomTransition: boolean };
+  };
 }
 
 /** `rules.drops` (ADR-0024): Fx per tick, Fx for the box, ticks for the times. */
@@ -272,7 +277,8 @@ export interface CombatRules {
 export interface GimmickPlacement {
   /** The Tiled object id: stable within the room. */
   readonly objectId: number;
-  readonly type: 'pickup' | 'breakable' | 'switch' | 'gate';
+  /** `savePoint`: heals, marks where to come back, and offers to save (ADR-0027). */
+  readonly type: 'pickup' | 'breakable' | 'switch' | 'gate' | 'savePoint';
   /** Top-left and size, Fx. Tile-aligned for `breakable` and `gate`. */
   readonly rect: { readonly x: Fx; readonly y: Fx; readonly w: Fx; readonly h: Fx };
   /**
@@ -421,6 +427,8 @@ export interface DisplayDef {
 export interface PackRuntime {
   readonly id: string;
   readonly version: string;
+  /** The save versions this pack reads (`pack.json` `saveCompat`, ADR-0027); core does not use it. */
+  readonly saveCompat?: string;
   /** Display name. The fields from here to `assets` are filled by `pack`; core does not use them. */
   readonly name?: string;
   /** Where a new game starts. */
@@ -518,4 +526,20 @@ export interface StartState {
   readonly party?: readonly string[];
   readonly seed: number;
   readonly feelProfile: string;
+  /** Where a saved game left off (ADR-0027); absent for a new game. */
+  readonly progress?: Progress;
+}
+
+/**
+ * What a save keeps besides where it starts (ADR-0027, ADR-0011): the party's state, items,
+ * flags, the map and the save point to come back to. Plain JSON.
+ */
+export interface Progress {
+  readonly activeIndex: number;
+  /** One per member, in `party` order (empty without HP rules). */
+  readonly hp: readonly number[];
+  readonly inventory: Readonly<Record<string, number>>;
+  readonly flags: Readonly<Record<string, boolean | number>>;
+  readonly visited: Readonly<Record<string, readonly number[]>>;
+  readonly respawn: { readonly roomId: string; readonly spawnId: string } | null;
 }

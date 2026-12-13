@@ -26,6 +26,7 @@ import { climbAfterMove, climbStep } from './ladder';
 import { markVisited } from './map';
 import { type RenderSnapshot, renderSnapshot } from './output';
 import { activeCharacter, canSwitch, isAlive, partyStep } from './party';
+import { applyProgress } from './progress';
 import { moveProjectiles, projectileHits, projectileTimerStep } from './projectiles';
 
 /** One party member in the HUD (ADR-0016). */
@@ -108,6 +109,8 @@ export function createWorld(runtime: PackRuntime, start: StartState): World {
   world.party.spawnX = spawn.x;
   world.party.spawnY = spawn.y;
   world.party.hp = initialHp(runtime, members);
+  // A saved game's progress (ADR-0027): before the body is made, so it is the saved member's.
+  if (start.progress !== undefined) applyProgress(world, runtime, start.progress);
   world.controller = newControllerState(start.feelProfile);
   const character = activeCharacter(world, runtime);
   if (runtime.feel[start.feelProfile] === undefined) {
@@ -211,7 +214,7 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
 
   // interaction: gimmicks (ADR-0021), HP-draining tiles and a character whose HP reached 0
   // (ADR-0016); then the exits, unless the character was just put back (ADR-0018).
-  gimmickStep(world, runtime, notices);
+  gimmickStep(world, runtime, notices, intent.upPressed);
   combatStep(world, runtime);
   // Projectiles (ADR-0026): the sword clears them, and one touching the body hits it.
   const shot = projectileHits(world, runtime);

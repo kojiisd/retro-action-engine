@@ -30,6 +30,10 @@ export async function openSettings(page: MenuPage, gearLabel: string): Promise<v
  */
 export async function startGame(page: MenuPage): Promise<void> {
   await page.waitForFunction(() => window.__engine?.getStats().title === true);
+  // "Continue" comes first when there is a save (ADR-0027): move down to "start".
+  while ((await page.evaluate(() => window.__engine?.getStats().titleItem)) !== 'start') {
+    await page.keyboard.press('ArrowDown');
+  }
   await page.keyboard.press('KeyZ');
   await page.waitForFunction(() => window.__engine?.getStats().title === false);
 }

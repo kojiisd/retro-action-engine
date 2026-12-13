@@ -8,8 +8,8 @@ import type { GimmickObject } from './tiled';
 type GimmickDef = z.infer<typeof gimmicksSchema>['gimmicks'][number];
 type Where = ReadonlyArray<string | number>;
 
-/** The gimmick types that work as of M3-3 (ADR-0021); the others are refused at load. */
-const TYPES = ['pickup', 'breakable', 'switch', 'gate'] as const;
+/** The gimmick types that work (ADR-0021; `savePoint` ADR-0027); the others are refused. */
+const TYPES = ['pickup', 'breakable', 'switch', 'gate', 'savePoint'] as const;
 type Type = (typeof TYPES)[number];
 
 /** Parameters each type reads, and those it refuses for now (ADR-0021). */
@@ -18,6 +18,7 @@ const PARAMS: Record<Type, { read: readonly string[]; later: readonly string[] }
   breakable: { read: ['requiresAnyTag', 'flag'], later: ['drops'] },
   switch: { read: ['setsFlag'], later: [] },
   gate: { read: ['requiresFlag'], later: ['requiresAnyTag', 'consumesItem'] },
+  savePoint: { read: [], later: [] },
 };
 /** Fields of a definition that are not parameters. */
 const META = ['id', 'type', 'sprite', 'frameOn'];
@@ -196,6 +197,15 @@ export function placeGimmicks(
         rect,
         flag: text('flag') ?? defaultFlag,
         requiresAnyTag: requiresAnyTag ?? [],
+        ...(def.sprite === undefined ? {} : { sprite: def.sprite }),
+      };
+    } else if (type === 'savePoint') {
+      // Never set: a save point stays (ADR-0027).
+      placement = {
+        objectId: obj.objectId,
+        type,
+        rect,
+        flag: defaultFlag,
         ...(def.sprite === undefined ? {} : { sprite: def.sprite }),
       };
     } else {

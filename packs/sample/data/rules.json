@@ -77,5 +77,11 @@
     },
     "lifetimeTicks": 480,
     "blinkTicks": 120
+  },
+  "save": {
+    "slots": 3,
+    "autosave": {
+      "onRoomTransition": true
+    }
   }
 }

@@ -11,7 +11,7 @@
   "tilewidth": 16,
   "tileheight": 16,
   "nextlayerid": 5,
-  "nextobjectid": 22,
+  "nextobjectid": 23,
   "tilesets": [
     {
       "firstgid": 1,
@@ -345,6 +345,24 @@
               "name": "facing",
               "type": "string",
               "value": "left"
+            }
+          ]
+        },
+        {
+          "id": 22,
+          "name": "save",
+          "type": "gimmick",
+          "x": 128,
+          "y": 448,
+          "width": 16,
+          "height": 16,
+          "rotation": 0,
+          "visible": true,
+          "properties": [
+            {
+              "name": "gimmickId",
+              "type": "string",
+              "value": "save-stone"
             }
           ]
         }

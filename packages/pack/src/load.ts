@@ -11,6 +11,7 @@ import type {
   UiDef,
   UiTitleDef,
 } from '@retro-action-engine/core';
+import { savePointSpawnId } from '@retro-action-engine/core';
 import type { z } from 'zod';
 import { convertMotion, convertProfile, toFx } from './convert';
 import { convertCombat, convertDropRules, convertEnemies, convertProjectiles } from './enemies';
@@ -33,6 +34,7 @@ import {
 } from './schema/data';
 import { type Manifest, manifestSchema } from './schema/manifest';
 import { type MapJson, mapSchema, type TilesetJson, tilesetSchema } from './schema/tiled';
+import { parseRange } from './semver';
 import { MAX_NAME_LENGTH, STRINGS_PREFIX, textLength } from './text';
 import {
   enemySource,
@@ -135,6 +137,14 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
   const path = (relative: string, where: ReadonlyArray<PropertyKey>) =>
     resolve('pack.json', relative, ['files', ...where]);
 
+  // Saves from versions in this range can be loaded (ADR-0027): a range the app can read.
+  if (parseRange(manifest.saveCompat) === undefined) {
+    issues.error(
+      'pack.json',
+      ['saveCompat'],
+      'saveCompat must be comparators like ">=0.1.0 <0.2.0"',
+    );
+  }
   // ---- data files ----
   const files = {
     characters: path(f.characters, ['characters']),
@@ -401,7 +411,21 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
         tileSize: manifest.tileSize,
         issues,
       });
-      if (placed.length > 0) rooms[roomId] = { ...room, gimmicks: placed };
+      // Each save point adds a spawn at its box's bottom center (ADR-0027).
+      const spawns = { ...room.spawns };
+      for (const g of placed) {
+        if (g.type !== 'savePoint') continue;
+        const id = savePointSpawnId(g.objectId);
+        if (room.spawns[id] !== undefined) {
+          issues.error(
+            roomFile,
+            ['layers'],
+            `spawn "${id}" is taken by the save point ${g.objectId}`,
+          );
+        }
+        spawns[id] = { x: g.rect.x + (g.rect.w >> 1), y: g.rect.y + g.rect.h };
+      }
+      if (placed.length > 0) rooms[roomId] = { ...room, gimmicks: placed, spawns };
     }
     // Items named by event zones.
     for (const zone of room.zones ?? []) {
@@ -781,6 +805,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
   const runtime: LoadedRuntime = {
     id: manifest.id,
     version: manifest.version,
+    saveCompat: manifest.saveCompat,
     name: manifest.name,
     tileSize: manifest.tileSize,
     entry: manifest.entry,
@@ -798,6 +823,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
       ...(rules.gating === undefined ? {} : { gating: rules.gating }),
       ...(rules.combat === undefined ? {} : { combat: convertCombat(rules.combat) }),
       ...(rules.drops === undefined ? {} : { drops: convertDropRules(rules.drops) }),
+      ...(rules.save === undefined ? {} : { save: rules.save }),
     },
     ...(items === undefined ? {} : { items: itemDefs }),
     ...(enemies === undefined ? {} : { enemies: enemyDefs }),

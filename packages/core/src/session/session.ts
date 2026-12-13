@@ -3,12 +3,13 @@ import type { InputFrame } from '../input/frame';
 import { DEFAULT_LOOP_CONFIG, type LoopConfig } from '../loop/advance';
 import { LoopDriver } from '../loop/driver';
 import { checkReplayPack, Player, Recorder, type ReplayFile, startOf } from '../replay/replay';
-import type { PackRuntime, StartState } from '../runtime/pack';
+import type { PackRuntime, Progress, StartState } from '../runtime/pack';
 import type { TransitionView } from '../sim/exits';
 import type { Notice } from '../sim/gimmicks';
 import { type RoomMap, roomMap } from '../sim/map';
 import { type RenderSnapshot, renderSnapshot } from '../sim/output';
 import { activeCharacter, canSwitch, type SwitchCheck, switchCheck } from '../sim/party';
+import { progressOf } from '../sim/progress';
 import { createWorld, step, type UiState, uiInventory, uiParty } from '../sim/sim';
 import type { World } from '../world/world';
 
@@ -97,6 +98,11 @@ export class GameSession {
   /** The map of the room the party is in (ADR-0020, M3-6b). */
   roomMap(): RoomMap {
     return roomMap(this.world, this.runtime);
+  }
+
+  /** The progress of the game being played, for a save (ADR-0027). */
+  progress(): Progress {
+    return progressOf(this.world);
   }
 
   /** Whether the party can switch to member `index` now, and why not (ADR-0020). */

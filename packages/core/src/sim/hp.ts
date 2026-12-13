@@ -6,6 +6,7 @@ import { NEVER, newControllerState, type World } from '../world/world';
 import { cancelAttack } from './attack';
 import { bodyContext } from './blocking';
 import { placeEnemies } from './enemies';
+import { enterRoom } from './exits';
 import { activeTags } from './items';
 import { activeCharacter, applyCharacter, isAlive, nextAlive } from './party';
 
@@ -174,8 +175,17 @@ function afterDown(world: World, runtime: PackRuntime, gridOf: GridOf): boolean 
     }
     return false;
   }
-  // Everyone is down: back where the party entered the room, all at full HP (no save points yet).
+  // Everyone is down: back at the save point last touched (ADR-0027), or else where the party
+  // entered the room, all at full HP.
   party.hp = initialHp(runtime, party.members);
+  const back = world.respawn;
+  if (back !== null && runtime.rooms[back.roomId]?.spawns[back.spawnId] !== undefined) {
+    party.cooldownTicks = 0;
+    world.controller = newControllerState(world.controller.feelProfileId);
+    world.animation = { name: '', frame: 0, ticks: 0 };
+    enterRoom(world, runtime, gridOf, back.roomId, back.spawnId, false);
+    return true;
+  }
   party.cooldownTicks = 0;
   s.x[slot] = party.spawnX;
   s.y[slot] = party.spawnY;

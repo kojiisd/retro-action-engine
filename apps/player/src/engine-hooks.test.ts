@@ -92,6 +92,8 @@ describe('window.__engine hooks', () => {
       inventory: [],
       toast: null,
       title: false,
+      titleItem: null,
+      slots: null,
     });
     expect(() => hooks.setFeelProfile('turbo')).toThrow(/not in the pack/);
   });

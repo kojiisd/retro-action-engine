@@ -27,8 +27,23 @@ export interface MenuStrings {
   readonly noItems: string;
   /** The message when the party gets an item (ADR-0021); `name` is the item's name. */
   readonly got: (name: string) => string;
-  /** The title screen's items (ADR-0023). */
-  readonly title: { readonly start: string; readonly settings: string };
+  /** The title screen's items (ADR-0023; `continue` ADR-0027). */
+  readonly title: { readonly continue: string; readonly start: string; readonly settings: string };
+  /** The save and load windows (ADR-0027). */
+  readonly save: {
+    /** The save window's heading, at a save point. */
+    readonly question: string;
+    /** The load window's heading, from the title. */
+    readonly load: string;
+    readonly slot: (n: number) => string;
+    readonly auto: string;
+    readonly empty: string;
+    /** A slot this pack cannot load. */
+    readonly unusable: string;
+    readonly cancel: string;
+    /** The message after saving. */
+    readonly done: string;
+  };
   /** The help line for a party member, by what a switch to them would do now. */
   readonly switch: Readonly<Record<SwitchCheck, string>>;
 }
@@ -51,7 +66,17 @@ const JA: MenuStrings = {
   hp: 'HP',
   noItems: 'なにも もって いない',
   got: (name) => `${name} を てにいれた`,
-  title: { start: 'はじめる', settings: 'せってい' },
+  title: { continue: 'つづきから', start: 'はじめる', settings: 'せってい' },
+  save: {
+    question: 'どこに セーブ しますか',
+    load: 'どれから はじめますか',
+    slot: (n) => `セーブ ${n}`,
+    auto: 'オート',
+    empty: 'からっぽ',
+    unusable: 'つかえません',
+    cancel: 'やめる',
+    done: 'セーブ しました',
+  },
   switch: {
     ok: 'えらぶと こうたい します',
     active: 'いま うごかして います',
@@ -74,7 +99,17 @@ const EN: MenuStrings = {
   hp: 'HP',
   noItems: 'Nothing yet',
   got: (name) => `Got the ${name}`,
-  title: { start: 'Start', settings: 'Settings' },
+  title: { continue: 'Continue', start: 'Start', settings: 'Settings' },
+  save: {
+    question: 'Save to which slot?',
+    load: 'Continue from which save?',
+    slot: (n) => `Slot ${n}`,
+    auto: 'Auto',
+    empty: 'Empty',
+    unusable: 'Cannot load',
+    cancel: 'Cancel',
+    done: 'Saved',
+  },
   switch: {
     ok: 'Select to switch',
     active: 'In control now',

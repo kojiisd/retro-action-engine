@@ -70,7 +70,17 @@ openStore({
         portrait: () => portrait.matches,
         onVisibleChange: (visible) => document.body.classList.toggle('touch', visible),
       },
-      settings: { store, strings, container: document.body, buildInfo, warn },
+      settings: {
+        store,
+        strings,
+        container: document.body,
+        buildInfo,
+        warn,
+        // Keep saves from being cleared under storage pressure (ADR-0011); the answer is not needed.
+        persist: () => {
+          void navigator.storage?.persist?.().catch(() => false);
+        },
+      },
       // Dev builds and PR previews only, never production (ADR-0008, revision M2-3).
       ...(debugAllowed(import.meta.env) ? { debug: { now: () => performance.now() } } : {}),
     }),

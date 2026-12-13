@@ -295,14 +295,14 @@ interface ItemDef {
 
 ### 4.4 `gimmicks.json`
 
-エンジン組込みのギミック種別にパラメータを与えて名前を付ける。部屋のオブジェクトからは `gimmickId` で参照する。各定義に絵 `sprite: { atlas, frame }`（`switch` は押した後の `frameOn` も。`pickup` はアイテムの絵）。M3-3 で動くのは `pickup`、`breakable`、`switch`、`gate`（`requiresFlag` だけ）で、ほかの種類と `gate` の `requiresAnyTag`、`consumesItem`、`breakable` の `drops` は読み込み時に拒否する。フラグを書かない仕掛けの状態は `obj:<roomId>:<objectId>` のフラグで持つ（ADR-0021）。
+エンジン組込みのギミック種別にパラメータを与えて名前を付ける。部屋のオブジェクトからは `gimmickId` で参照する。各定義に絵 `sprite: { atlas, frame }`（`switch` は押した後の `frameOn` も。`pickup` はアイテムの絵）。M3-3 で動くのは `pickup`、`breakable`、`switch`、`gate`（`requiresFlag` だけ）、M3-5a で `savePoint`（ADR-0027）で、ほかの種類と `gate` の `requiresAnyTag`、`consumesItem`、`breakable` の `drops` は読み込み時に拒否する。フラグを書かない仕掛けの状態は `obj:<roomId>:<objectId>` のフラグで持つ（ADR-0021）。
 
 | 種別 | パラメータ |
 | --- | --- |
 | `door` | `toRoomId`, `spawnId`, `effect` |
 | `gate` | `requiresFlag`（M3-3。立ったら開く）、`requiresAnyTag?` と `consumesItem?`（後で） |
 | `switch` | `setsFlag`（剣で叩いて一度だけ立てる） |
-| `savePoint` | なし |
+| `savePoint` | なし（M3-5a、ADR-0027）。体が重なると全員の HP が最大になり（倒れていたメンバーも起きる）、全員倒れたときに戻る場所になる。地上で `up` を押すとセーブの窓が出る。読み込み時に、出現位置 `save:<objectId>`（箱の下端の中央）を部屋に足す |
 | `warp` | `toRoomId`, `spawnId`, `effect` |
 | `pickup` | `itemId`, `count`, `onceFlag?`（触れると拾う） |
 | `text` | `key` |
@@ -348,6 +348,8 @@ interface ItemDef {
   "physics": { "entityPush": false }
 }
 ```
+
+`save`（M3-5a、ADR-0027）はセーブの枠の数（`slots`、1〜3）と、部屋を移るたびの自動のセーブ（`autosave.onRoomTransition`）。無ければセーブしない（セーブポイントは回復とやり直しの場所だけ）。セーブのデータはアプリがブラウザの中（IndexedDB）に置く。読み込めるのは `packVersion` が `pack.json` の `saveCompat` の範囲にあるセーブだけ。
 
 `combat`（M3-4、ADR-0022）は剣のダメージと、当たったときの無敵、操作できない時間、はじかれる速さ（px/tick）。敵を置くパックは `combat` と `hp` が要る。
 
@@ -649,7 +651,7 @@ Tiled の外部タイルセット形式をそのまま使う。`image` はタイ
 
 - `formatVersion` の minor 更新は後方互換の追加のみ（新しい任意フィールド、新しい Primitive）。major 更新では `pack/src/migrate/` に変換関数を置く。
 - `engine.formatVersion` はパックが要求する仕様範囲。エンジンが範囲外なら理由を表示して拒否する。
-- `saveCompat` はパックが読み込めるセーブの `packVersion` の範囲。範囲外のセーブは読み込みを拒否し、エクスポートを案内する。
+- `saveCompat` はパックが読み込めるセーブの `packVersion` の範囲。範囲外のセーブは読み込みを拒否し、エクスポートを案内する。`>=`、`>`、`<=`、`<`、`=` の比較を空白で並べた形だけを読む（`^`、`~`、`||` は読み込み時に拒否する。ADR-0027）。
 
 ## 10. 外部パックの読み込み
 

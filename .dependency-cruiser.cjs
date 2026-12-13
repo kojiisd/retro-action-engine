@@ -13,7 +13,10 @@
  * @type {import('dependency-cruiser').IConfiguration}
  */
 
-/** Layer id -> { dir, name, allowed: layer ids it may import }. */
+/**
+ * Layer id -> { dir, name, allowed: layer ids it may import, testAllowed?: layer ids its test
+ * files may import as well }.
+ */
 const LAYERS = {
   core: { dir: 'packages/core', name: '@retro-action-engine/core', allowed: [] },
   pack: { dir: 'packages/pack', name: '@retro-action-engine/pack', allowed: ['core'] },
@@ -23,8 +26,14 @@ const LAYERS = {
     name: '@retro-action-engine/renderer-phaser',
     allowed: ['core', 'pack'],
   },
-  // Analysis tool. Uses the simulation as a library; nothing imports it.
-  solver: { dir: 'packages/solver', name: '@retro-action-engine/solver', allowed: ['core'] },
+  // Analysis tool. Uses the simulation as a library; nothing imports it. Its test files may also
+  // load a pack, to solve the sample pack as it is (ADR-0029, A-3b).
+  solver: {
+    dir: 'packages/solver',
+    name: '@retro-action-engine/solver',
+    allowed: ['core'],
+    testAllowed: ['pack'],
+  },
   player: {
     dir: 'apps/player',
     name: '@retro-action-engine/player',
@@ -54,16 +63,18 @@ const REPO_INTERNAL = '^(packages|apps|packs|infra|scripts)/|^@retro-action-engi
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-const layerRules = Object.entries(LAYERS).map(([id, layer]) => {
-  const allowedTargets = layer.allowed.map((a) => LAYERS[a]);
+// One rule per layer; a layer with `testAllowed` gets a second rule for its test files, which may
+// import those layers as well.
+const layerRule = (name, layer, from, allowed) => {
+  const allowedTargets = allowed.map((a) => LAYERS[a]);
   return {
-    name: `layer-${id}`,
+    name,
     severity: 'error',
     comment:
       `${layer.dir} may import only itself and: ` +
-      `${layer.allowed.length > 0 ? layer.allowed.join(', ') : '(no other workspace package)'}. ` +
+      `${allowed.length > 0 ? allowed.join(', ') : '(no other workspace package)'}. ` +
       'See docs/architecture.md section 3.',
-    from: { path: `^${layer.dir}/` },
+    from,
     to: {
       path: REPO_INTERNAL,
       pathNot: [
@@ -73,6 +84,20 @@ const layerRules = Object.entries(LAYERS).map(([id, layer]) => {
       ],
     },
   };
+};
+
+const layerRules = Object.entries(LAYERS).flatMap(([id, layer]) => {
+  const from = `^${layer.dir}/`;
+  if (layer.testAllowed === undefined) {
+    return [layerRule(`layer-${id}`, layer, { path: from }, layer.allowed)];
+  }
+  return [
+    layerRule(`layer-${id}`, layer, { path: from, pathNot: TEST_FILE }, layer.allowed),
+    layerRule(`layer-${id}-tests`, layer, { path: `${from}.*${TEST_FILE}` }, [
+      ...layer.allowed,
+      ...layer.testAllowed,
+    ]),
+  ];
 });
 
 module.exports = {

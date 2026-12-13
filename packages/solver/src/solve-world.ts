@@ -1,5 +1,6 @@
 import {
   activeCharacter,
+  attackTicks,
   type CharacterDef,
   type CollisionGrid,
   canSwitch,
@@ -33,9 +34,11 @@ const WORLD_DEFAULTS = { ...DEFAULTS, maxStages: 256 } as const;
 
 /**
  * The runtime without enemies (ADR-0029, the owner's call): no enemy, so no projectile and no
- * drop either. Exits, pickups, event zones, save points and HP stay as the pack has them.
+ * drop either. Exits, pickups, event zones, save points and HP stay as the pack has them. The
+ * witnesses of `solveWorld` replay on this runtime: with the enemies the same input can end
+ * elsewhere.
  */
-function withoutEnemies(runtime: PackRuntime): PackRuntime {
+export function withoutEnemies(runtime: PackRuntime): PackRuntime {
   const rooms: Record<string, PackRuntime['rooms'][string]> = {};
   for (const id of Object.keys(runtime.rooms).sort()) {
     const room = runtime.rooms[id] as PackRuntime['rooms'][string];
@@ -43,6 +46,24 @@ function withoutEnemies(runtime: PackRuntime): PackRuntime {
     rooms[id] = rest;
   }
   return { ...runtime, rooms };
+}
+
+/**
+ * What a stage brings (ADR-0029): the room with its entry, and each flag and item value and the
+ * respawn point paired with that room. A stage whose features are not seen yet in any solved stage
+ * is solved first. Pairing with the room makes "back in the first room with a new flag" new, so
+ * the search returns to rooms whose terrain the flag may have changed.
+ */
+function features(world: World): string[] {
+  const room = `${world.roomId}/${world.party.spawnId}`;
+  const list = [`room:${room}`];
+  for (const id of Object.keys(world.flags).sort())
+    list.push(`${room}|flag:${id}=${String(world.flags[id])}`);
+  for (const id of Object.keys(world.inventory).sort())
+    list.push(`${room}|item:${id}=${world.inventory[id]}`);
+  if (world.respawn !== null)
+    list.push(`${room}|respawn:${world.respawn.roomId}/${world.respawn.spawnId}`);
+  return list;
 }
 
 /** Flags, items and the respawn point, as one string with a fixed order (ADR-0029). */
@@ -84,16 +105,17 @@ interface RoomTerrain {
 }
 
 /**
- * Reachability over the whole game (ADR-0029, A-3a): from the start state, which rooms the party
- * gets into and which footholds of each room it stands on, through exits, pickups, event zones,
- * save points and the pack's HP rules (enemies are taken out). The search goes stage by stage: a
+ * Reachability over the whole game (ADR-0029, A-3a and A-3b): from the start state, which rooms
+ * the party gets into and which footholds of each room it stands on, through exits, pickups,
+ * event zones, save points, the sword (breakables and switches), ladders and the pack's HP rules
+ * (enemies are taken out; the witnesses replay on `withoutEnemies(runtime)`). The search goes stage by stage: a
  * stage is a room entered with some key state (flags, items, respawn point), solved from the
  * exact world it was entered with; a landing in another room or with another key state starts
  * the next stage.
  *
  * Sound, not complete: every "reached" and every stage comes with one replay from the start of
  * the game that was run with `runReplayHeadless` and checked. "Unreached" means "not found
- * within the macros and limits"; A-3a proves nothing impossible.
+ * within the macros and limits"; nothing is proven impossible yet (A-3c).
  */
 export function solveWorld(
   packRuntime: PackRuntime,
@@ -127,9 +149,7 @@ export function solveWorld(
   const plansIn = (roomId: string): readonly MemberPlan[] => {
     let found = roomPlans.get(roomId);
     if (found === undefined) {
-      const doors = runtime.rooms[roomId]?.exits?.some((exit) => exit.kind === 'door') ?? false;
-      const up: Macro = { kind: 'up' };
-      found = doors ? plans.map((plan) => ({ ...plan, ground: [...plan.ground, up] })) : plans;
+      found = plans.map((plan) => roomPlan(runtime, roomId, plan));
       roomPlans.set(roomId, found);
     }
     return found;
@@ -170,18 +190,40 @@ export function solveWorld(
   ) => {
     const key = stageKey(world, switching);
     if (byKey.has(key)) return;
-    if (stages.length >= limits.maxStages) {
-      complete = false;
-      return;
-    }
     const id = stages.length;
     byKey.set(key, id);
     stages.push({ id, parent, cause, world, held, helds, macros: depth });
   };
   addStage(first, 0, [], -1, 'start', 0);
 
-  for (let next = 0; next < stages.length && !budget.exhausted; next++) {
-    const stage = stages[next] as Stage;
+  // Novelty first (ADR-0029, A-3b): the waiting stage with the most features no solved stage
+  // had, then the one found first. The order only decides what the limits leave out.
+  const done: boolean[] = [];
+  const seen = new Set<string>();
+  const novelty = (stage: Stage) => features(stage.world).filter((f) => !seen.has(f)).length;
+  const nextStage = (): Stage | undefined => {
+    let best: Stage | undefined;
+    let bestNovelty = -1;
+    for (const stage of stages) {
+      if (done[stage.id] === true) continue;
+      const n = novelty(stage);
+      if (n > bestNovelty) {
+        best = stage;
+        bestNovelty = n;
+      }
+    }
+    return best;
+  };
+  let solved = 0;
+  for (let stage = nextStage(); stage !== undefined && !budget.exhausted; stage = nextStage()) {
+    if (solved >= limits.maxStages) {
+      // Stages found but not solved: the report is not complete.
+      complete = false;
+      break;
+    }
+    solved++;
+    done[stage.id] = true;
+    for (const feature of features(stage.world)) seen.add(feature);
     const roomId = stage.world.roomId;
     const grid = roomGrid(runtime, roomId);
     const context: SearchContext = {
@@ -330,4 +372,39 @@ function memberPlans(
     const holds = jumpHolds(feel, rise.ticks, limits.jumpHoldSamples, best);
     return { character, feel, holds, ground: groundMacros(feel, holds, switching) };
   });
+}
+
+/**
+ * The macros of one member in one room (ADR-0029), decided from the pack data: `up` where a
+ * door is; swings where a gimmick reacts to the sword (`breakable`, `switch`) and the character
+ * has an attack; ladder macros where a ladder is and the feel can climb. Exported for its tests
+ * only (not from the package index).
+ */
+export function roomPlan(runtime: PackRuntime, roomId: string, plan: MemberPlan): MemberPlan {
+  const room = runtime.rooms[roomId];
+  const ground: Macro[] = [...plan.ground];
+  if (room?.exits?.some((exit) => exit.kind === 'door') === true) {
+    ground.push({ kind: 'up' });
+  }
+  const struck = room?.gimmicks?.some((g) => g.type === 'breakable' || g.type === 'switch');
+  if (struck === true && (attackTicks(plan.character) ?? 0) > 0) {
+    ground.push({ kind: 'swing', dir: -1 }, { kind: 'swing', dir: 1 });
+  }
+  const climbSpeed = plan.feel.climbSpeed ?? 0;
+  const ladderIds = new Set(room?.tileClasses.filter((c) => c.ladder === true).map((c) => c.id));
+  const ladders = room?.collision.some((id) => ladderIds.has(id)) ?? false;
+  if (!ladders || climbSpeed <= 0) {
+    return { ...plan, ground };
+  }
+  ground.push({ kind: 'grab', dir: 'up' }, { kind: 'grab', dir: 'down' });
+  const ladder: Macro[] = [
+    { kind: 'climb', dir: 'up' },
+    { kind: 'climb', dir: 'down' },
+    { kind: 'letGo', steer: -1 },
+    { kind: 'letGo', steer: 0 },
+    { kind: 'letGo', steer: 1 },
+  ];
+  // One tile's length at the climbing speed, rounded up (both in Fx).
+  const climbTicks = Math.ceil((runtime.tileSize * FX_ONE) / climbSpeed);
+  return { ...plan, ground, ladder, climbTicks };
 }

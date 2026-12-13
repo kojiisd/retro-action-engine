@@ -24,7 +24,7 @@
 
 ## 3. パッケージ構成と依存方向
 
-エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` と、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し、エンジンの実行時には含めない。リプレイ機能は `core` に含める。`pack-cli` は M4 で `pack` から分離する。
+エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` と、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。`pack-cli` は M4 で `pack` から分離する。
 
 ```mermaid
 graph BT
@@ -61,8 +61,8 @@ graph BT
 | `input` | `core`（`InputFrame`、`ActionId`） | `pack`、`renderer-phaser` | キーボード、ゲームパッド、タッチの各デバイス、Action マップ、InputBuffer（エッジ規則、再同期） |
 | `renderer-phaser` | `core`、`pack`（アセット記述型）、`phaser` | `input` | Phaser Scene、ループドライバ、補間描画、タイル描画、音の再生、HUD |
 | `apps/player` | 上記すべて | なし | 配線、設定 UI、PWA、`window.__engine` テストフック、サンプルパックを使う統合テスト |
-| `packs/sample` | なし（データのみ） | コードを置かない | サンプルパック。ワークスペースのパッケージではなく、JSON と画像だけのディレクトリ（M1-5）。`apps/player` のビルドで `dist/packs/sample/` にコピーされ（開発サーバでも同じ URL で配信）、`pack` と `apps/player` のテスト fixture になる。データ以外のファイルが無いことは `pack` のテストで検査する。dependency-cruiser の `LAYERS` には含めない |
-| `solver` | `core` | `pack`、`input`、`renderer-phaser`、DOM。どのパッケージからも import されない | 到達可能性の解析（どの足場に行けるか、どこから戻れないか。部屋 1 つの `solveRoom` と、部屋をまたぐ `solveWorld`）。物理は core の `step` だけを使い、報告する経路は `runReplayHeadless` で検証する。[ADR-0015](decisions/ADR-0015-reachability-solver.md)、[ADR-0029](decisions/ADR-0029-world-solver.md) |
+| `packs/sample` | なし（データのみ） | コードを置かない | サンプルパック。ワークスペースのパッケージではなく、JSON と画像だけのディレクトリ（M1-5）。`apps/player` のビルドで `dist/packs/sample/` にコピーされ（開発サーバでも同じ URL で配信）、`pack`、`apps/player`、`solver` のテスト fixture になる。データ以外のファイルが無いことは `pack` のテストで検査する。dependency-cruiser の `LAYERS` には含めない |
+| `solver` | `core`（テストファイルだけ `pack` も。サンプルパックを読んで解くため、ADR-0029） | `pack`（テスト以外）、`input`、`renderer-phaser`、DOM。どのパッケージからも import されない | 到達可能性の解析（どの足場に行けるか、どこから戻れないか。部屋 1 つの `solveRoom` と、部屋をまたぐ `solveWorld`）。物理は core の `step` だけを使い、報告する経路は `runReplayHeadless` で検証する。[ADR-0015](decisions/ADR-0015-reachability-solver.md)、[ADR-0029](decisions/ADR-0029-world-solver.md) |
 | `apps/gallery` | `scripts/site`（`vite.config.ts` からのみ） | エンジンの全パッケージ | サイトのトップ（`/`）のゲーム一覧。`site.json` からカードを作る。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 | `scripts/site` | なし | エンジンと各アプリ（パッケージ名で呼ぶだけ） | `site.json` の検証と、サイト全体の組み立て（`pnpm site:build`。一覧をルートに、各ゲームを `play/<slug>/` に）。外部ゲーム（別リポジトリがアップロードする）はビルドせず、本番デプロイの除外（`external-keys.ts`）だけを出す |
 | `scripts/font` | なし | すべて | BDF のフォントから、パックのメニューのフォント画像と `ui.json` の文字の一覧を書き出す（ADR-0020） |

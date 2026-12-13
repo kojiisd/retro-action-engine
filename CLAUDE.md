@@ -32,7 +32,7 @@ pack → core
 input → core
 renderer-phaser → core, pack, phaser
 apps/player → core, pack, input, renderer-phaser（packs/sample は静的コピーと fixture）
-solver → core（解析ツール。どのパッケージからも import されない）
+solver → core（解析ツール。どのパッケージからも import されない。テストファイルだけ pack も）
 infra → aws-cdk-lib のみ（エンジンの全パッケージから独立）
 apps/gallery → scripts/site（ビルド設定のみ。エンジンには依存しない）
 scripts/site → なし（アプリはパッケージ名で呼ぶだけで import しない）
@@ -46,7 +46,7 @@ scripts/font → なし（メニューのフォント画像を書き出す道具
 | `input` | `pack`、`renderer-phaser` を import する |
 | `renderer-phaser` | `input` を import する。ゲームロジックを書く |
 | `apps/player` | ゲームロジックや衝突判定を書く（配線と UI のみ） |
-| `solver` | 位置や速度を自分で計算する（物理は core の `step` だけ）。検証していない経路を「到達できる」と報告する。`core` 以外を import する |
+| `solver` | 位置や速度を自分で計算する（物理は core の `step` だけ）。検証していない経路を「到達できる」と報告する。`core` 以外を import する（テストファイルの `pack` は例外） |
 
 `core` の tsconfig は `lib: ["ES2023"]` で DOM 型を含めない。`window`、`document`、`performance`、`fetch` が `core` に現れたら設計違反。
 
@@ -139,7 +139,8 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - A-2 も実装済み: 切替とパーティ全体の探索、上昇量の上限（`measureRiseBound`）、証明つきの到達できない理由（`enclosed`、`tooHigh`）と推定の理由（`EstimatedBlocker`）、戻れるかどうか（`verified`、`provenNo`、`notFound`）、操作感の Property テスト。A-3 への引き継ぎは `docs/solver-handoff.md`。
   - 証明（`packages/solver/src/proofs.ts`）は、行ける範囲を広く見積もる側にだけ倒す。根拠を ADR に書けない規則では証明を出さない。推定を証明の型（`ProvenBlocker`、`provenNo`）に混ぜない。
   - solver のテストの fixture は `packages/solver/src/test-support.ts`（`roomRuntime`、部屋をまたぐ `worldRuntime` など）。core の fixture は `@retro-action-engine/core/testing` から使う（テスト専用）。
-- A-3a（部屋をまたぐ到達可能性）は実装済み（ADR-0029。所有者の判断で A-3 を a/b/c に分け、敵は取り除き、HP は実際のルールのまま）: `solveWorld`（`packages/solver/src/solve-world.ts`）。「段」（部屋、入った出現位置、フラグ、所持品、戻る場所が同じ状態。切替できないパーティでは操作中のメンバーも）ごとに A-2 の `explore` を正確な `World` から回し、部屋か鍵の状態が変わった着地（`SearchStart.leaves`）で次の段にする。マクロの `up`（扉）、部屋の移動と倒れる演出が終わるまで回す `settle`、ゲームオーバーで打ち切り（行き止まり）。証拠はゲームの開始からの 1 本のリプレイ（`verifyFromStart`）。サンプルパックは `hub` の 2 段（約 21 秒）で、`cellar` には剣とはしごが要るので A-3b で解く。A-3b は剣とはしごのマクロ、A-3c は部屋をまたぐ証明と詰みの検出。
+- A-3a（部屋をまたぐ到達可能性）は実装済み（ADR-0029。所有者の判断で A-3 を a/b/c に分け、敵は取り除き、HP は実際のルールのまま）: `solveWorld`（`packages/solver/src/solve-world.ts`）。「段」（部屋、入った出現位置、フラグ、所持品、戻る場所が同じ状態。切替できないパーティでは操作中のメンバーも）ごとに A-2 の `explore` を正確な `World` から回し、部屋か鍵の状態が変わった着地（`SearchStart.leaves`）で次の段にする。マクロの `up`（扉）、部屋の移動と倒れる演出が終わるまで回す `settle`、ゲームオーバーで打ち切り（行き止まり）。証拠はゲームの開始からの 1 本のリプレイ（`verifyFromStart`）。A-3c は部屋をまたぐ証明と詰みの検出。
+- A-3b（剣とはしご）も実装済み（ADR-0029 の「剣とはしご」）: マクロの `swing`（左右。`breakable` か `switch` のある部屋で、攻撃のアニメーションを持つメンバーだけ）、`grab`、`climb`（1 タイルぶん）、`letGo`。節点は「地上に立つか、はしごにつかまっている」（`rests`。キーに印）。段は「新しい特徴」の多い順に解き（特徴は部屋と組にしたフラグ、所持品、戻る場所）、`maxStages` は解いた段の数。証拠は `withoutEnemies(runtime)` で再生する。サンプルパックは 8 段で最後まで（つるはし → 岩 → 地下 → スイッチ → ワープで戻る）解ける（`packages/solver/src/sample.test.ts`、1 タイルの刻みで約 20 秒）。solver のテストファイルだけは `pack` を import してよい（`.dependency-cruiser.cjs` の `testAllowed`）。サンプルパックには、ジャンプ（最高 38.25 px）より高い通り抜け床が 4 つあり、ゲームでも届かない（ADR-0029 の要確認）。
 - M1-5（Phaser 描画、サンプルパック、キーボードとゲームパッド、Playwright smoke）は実装済み:
   - `pack`: zod のスキーマ、Tiled の取り込み、`loadPack(fetchLike, baseUrl)`（エラーは `file#/pointer: message` でまとめて報告、パック外のパスは拒否）。
   - `packs/sample`: データだけのディレクトリ（ワークスペースのパッケージではない）。部屋 `hub`、キャラクター `explorer`（タグなし）と `diver`（`move:swim`）。画像は所有者の確認済み（作者 `kojiisd`、CC0-1.0。生成に使ったプロンプトや下絵はリポジトリに置かない）。

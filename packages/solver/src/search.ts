@@ -10,8 +10,8 @@ import { type FootholdIndex, standingOn } from './footholds';
 import {
   type Budget,
   edgeMacros,
-  isGrounded,
   type Macro,
+  rests,
   runMacro,
   type Sim,
   vxOf,
@@ -27,6 +27,10 @@ export interface MemberPlan {
   readonly feel: FeelProfile;
   readonly holds: readonly number[];
   readonly ground: readonly Macro[];
+  /** Macros tried while holding on to a ladder (ADR-0029); none outside `solveWorld`. */
+  readonly ladder?: readonly Macro[];
+  /** Ticks of one `climb` macro. */
+  readonly climbTicks?: number;
 }
 
 /** Everything the search needs to know about the party (one member or more) in one room. */
@@ -124,7 +128,9 @@ function keyOf(context: SearchContext, world: World): string {
   const vBucket = Math.sign(vx) * Math.floor(Math.abs(vx) / context.vQuantum);
   // Who is active, and whether a switch is still cooling down, change what can happen next.
   const party = `${world.party.activeIndex}|${world.party.cooldownTicks > 0 ? 1 : 0}`;
-  return `${party}|${yOf(world)}|${bucket(xOf(world), context.xQuantum)}|${vBucket}`;
+  // On a ladder (ADR-0019) other macros apply than on the ground.
+  const climbing = world.controller.climbing ? '|c' : '';
+  return `${party}|${yOf(world)}|${bucket(xOf(world), context.xQuantum)}|${vBucket}${climbing}`;
 }
 
 const planOf = (context: SearchContext, world: World): MemberPlan =>
@@ -161,6 +167,7 @@ export function explore(context: SearchContext, from: SearchStart, budget: Budge
     budget,
     maxTicks: context.maxMacroTicks,
     settle: context.settle === true,
+    climbTicks: planOf(context, world).climbTicks ?? 0,
   });
 
   const addNode = (sim: Sim, parent: number, depth: number): number => {
@@ -185,7 +192,7 @@ export function explore(context: SearchContext, from: SearchStart, budget: Budge
 
   // The root is the first landing: a spawn in the air falls first.
   const root = newSim(start, from.held);
-  if (!isGrounded(root.world)) {
+  if (!rests(root.world)) {
     const outcome = runMacro(root, { kind: 'stop' }, bucketOf);
     if (outcome.status === 'gameOver') {
       // Nothing to explore: the game ends before the first landing.
@@ -257,7 +264,8 @@ export function explore(context: SearchContext, from: SearchStart, budget: Budge
     const node = nodes[next] as SearchNode;
     const plan = planOf(context, node.world);
     let stopped = false;
-    for (const macro of plan.ground) {
+    const macrosHere = node.world.controller.climbing ? (plan.ladder ?? []) : plan.ground;
+    for (const macro of macrosHere) {
       const { go, leftGround } = tryMacro(node, macro);
       if (!go) {
         stopped = true;

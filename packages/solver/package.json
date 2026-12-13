@@ -11,6 +11,7 @@
     "@retro-action-engine/core": "workspace:*"
   },
   "devDependencies": {
+    "@retro-action-engine/pack": "workspace:*",
     "fast-check": "^4.10.2"
   }
 }

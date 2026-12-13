@@ -1,11 +1,14 @@
 // Reachability over several rooms (ADR-0029, A-3a): exits, pickups, event zones and the HP
 // rules, with every reached foothold and every stage backed by one replay from the game start.
 import {
+  type AnimationDef,
   actionMask,
+  type CharacterDef,
   type CombatRules,
   createWorld,
   type EnemyDef,
   type ExitDef,
+  type FeelProfile,
   FX_ONE,
   type PackRuntime,
   roomGrid,
@@ -14,8 +17,9 @@ import {
 } from '@retro-action-engine/core';
 import { describe, expect, it } from 'vitest';
 import { FootholdIndex, mergeFootholds } from './footholds';
+import type { MemberPlan } from './search';
 import { solveRoom } from './solve';
-import { solveWorld } from './solve-world';
+import { roomPlan, solveWorld } from './solve-world';
 import { heldsOf, placeAt, placeProblems, scopeOf, tileRect, worldRuntime } from './test-support';
 import type { StageReport, WorldReport } from './types';
 import { verifyFromStart, WitnessError } from './witness';
@@ -598,5 +602,189 @@ describe('solveWorld: HP as the pack has it (ADR-0029)', () => {
       ['a', 'room', saved],
     ]);
     expect(placeProblems(runtime, report)).toEqual([]);
+  });
+});
+
+describe('solveWorld: the sword and ladders (ADR-0029, A-3b)', () => {
+  // A swing whose box reaches one tile ahead of the body, at the height of the two tiles above
+  // the floor (the body is 12 x 14 px).
+  const swing: AnimationDef = {
+    frames: [
+      { frame: 'wind', ticks: 2 },
+      {
+        frame: 'slash',
+        ticks: 4,
+        hitbox: { x: 4 * FX_ONE, y: -20 * FX_ONE, w: 12 * FX_ONE, h: 10 * FX_ONE },
+      },
+      { frame: 'rest', ticks: 2 },
+    ],
+    loop: false,
+  };
+  const fencer: Partial<CharacterDef> = {
+    abilityTags: ['break:test'],
+    sprite: {
+      atlas: 'c',
+      animations: {
+        idle: { frames: [{ frame: 'idle', ticks: 1 }], loop: true },
+        attack: swing,
+      },
+    },
+  };
+  // A corridor two tiles high: nothing jumps over a block that fills it. Past column 6 the
+  // floor is a row lower, so the far side is a foothold of its own.
+  const corridor = [
+    '############',
+    '############',
+    '############',
+    '#..........#',
+    '#..........#',
+    '#######....#',
+    '############',
+  ];
+  const rock = {
+    objectId: 1,
+    type: 'breakable',
+    rect: tileRect(6, 3, 1, 2),
+    flag: 'obj:room:1',
+    requiresAnyTag: ['break:test'],
+    sprite: { atlas: 'o', frame: 'rock' },
+  } as const;
+
+  it('breaks a rock with the sword, and stands beyond it', () => {
+    const pack = worldRuntime(
+      { room: { rows: corridor, spawns: { start: [2, 4] }, gimmicks: [rock] } },
+      { base: { walker: fencer } },
+    );
+    const report = solveWorld(pack, from('room'));
+    expect(report.complete).toBe(true);
+    expect(placeAt(report, 'room', 9, 6).status).toBe('reached');
+    expect(report.stages.map((stage) => [stage.cause, stage.flags])).toEqual([
+      ['start', {}],
+      ['state', { 'obj:room:1': true }],
+    ]);
+    expect(placeProblems(pack, report)).toEqual([]);
+  });
+
+  it('does not swing without an attack animation', () => {
+    const pack = worldRuntime({
+      room: { rows: corridor, spawns: { start: [2, 4] }, gimmicks: [rock] },
+    });
+    const report = solveWorld(pack, from('room'));
+    expect(report.complete).toBe(true);
+    expect(placeAt(report, 'room', 9, 6).status).toBe('unreached');
+    expect(report.stages).toHaveLength(1);
+  });
+
+  it('strikes a switch in the wall behind it, and goes through the gate it opens', () => {
+    // The switch is set in the left wall: only a swing to the left reaches it.
+    const pack = worldRuntime(
+      {
+        room: {
+          rows: corridor,
+          spawns: { start: [4, 4] },
+          gimmicks: [
+            {
+              objectId: 1,
+              type: 'switch',
+              rect: tileRect(0, 4, 1, 1),
+              flag: 'open',
+              sprite: { atlas: 'o', frame: 'off' },
+              spriteOn: { atlas: 'o', frame: 'on' },
+            },
+            {
+              objectId: 2,
+              type: 'gate',
+              rect: tileRect(6, 3, 1, 2),
+              flag: 'open',
+              sprite: { atlas: 'o', frame: 'gate' },
+            },
+          ],
+        },
+      },
+      { base: { walker: fencer } },
+    );
+    const report = solveWorld(pack, from('room'));
+    expect(report.complete).toBe(true);
+    expect(placeAt(report, 'room', 9, 6).status).toBe('reached');
+    expect(report.stages.map((stage) => [stage.cause, stage.flags])).toEqual([
+      ['start', {}],
+      ['state', { open: true }],
+    ]);
+    expect(placeProblems(pack, report)).toEqual([]);
+  });
+
+  // Climbing at 1 px a tick; a jump rises less than three tiles (RETRO_PX: 4.5 and 0.25).
+  const climbing = { feel: { climbSpeed: FX_ONE, climbJumpVelocity: 2 * FX_ONE } };
+
+  it('climbs one tile per macro, at the profile climbing speed', () => {
+    const rows = ['....', '..H.', '..H.', '####'];
+    const pack = worldRuntime({ room: { rows, spawns: { start: [1, 2] } } }, { base: climbing });
+    const walker = pack.characters.walker as CharacterDef;
+    const plan = roomPlan(pack, 'room', {
+      character: walker,
+      feel: { ...(pack.feel.retro as FeelProfile) },
+      ground: [],
+    } as unknown as MemberPlan);
+    // 16 px tiles at 1 px a tick.
+    expect(plan.climbTicks).toBe(16);
+    expect(plan.ground.map((macro) => macro.kind)).toEqual(['grab', 'grab']);
+    expect(plan.ladder?.map((macro) => macro.kind)).toEqual([
+      'climb',
+      'climb',
+      'letGo',
+      'letGo',
+      'letGo',
+    ]);
+  });
+
+  it('climbs a ladder to a shelf it cannot jump to', () => {
+    const rows = [
+      '............',
+      '............',
+      '............',
+      '............',
+      '####H.......',
+      '....H.......',
+      '....H.......',
+      '....H.......',
+      '....H.......',
+      '############',
+    ];
+    const pack = worldRuntime({ room: { rows, spawns: { start: [8, 8] } } }, { base: climbing });
+    const report = solveWorld(pack, from('room'));
+    expect(report.complete).toBe(true);
+    expect(placeAt(report, 'room', 1, 4).status).toBe('reached');
+    expect(placeProblems(pack, report)).toEqual([]);
+
+    // Without a climbing speed the ladder cannot be held, and the shelf stays out of reach.
+    const plain = worldRuntime({ room: { rows, spawns: { start: [8, 8] } } });
+    expect(placeAt(solveWorld(plain, from('room')), 'room', 1, 4).status).toBe('unreached');
+  });
+
+  it('lets go of a ladder partway up, onto a shelf beside it', () => {
+    // The ladder runs up a shaft to the top of the room: no top rung to stand on, and only one
+    // opening to the side, over the shelf.
+    const rows = [
+      '...#H#......',
+      '...#H#......',
+      '...#H#......',
+      '...#H#......',
+      '...#H.......',
+      '...#H.......',
+      '...#H.######',
+      '....H.......',
+      '....H.......',
+      '############',
+    ];
+    const pack = worldRuntime({ room: { rows, spawns: { start: [8, 8] } } }, { base: climbing });
+    const report = solveWorld(pack, from('room'));
+    expect(report.complete).toBe(true);
+    const shelf = placeAt(report, 'room', 8, 6);
+    expect(shelf.status).toBe('reached');
+    expect(placeProblems(pack, report)).toEqual([]);
+    // The last press before landing is the jump off the ladder, steered to the right.
+    const helds = heldsOf(shelf.witness?.replay as never);
+    const jump = actionMask('jump');
+    expect(helds.some((held) => (held & jump) !== 0)).toBe(true);
   });
 });

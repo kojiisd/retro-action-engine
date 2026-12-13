@@ -35,11 +35,14 @@ export type Macro =
   /** Down + jump on a oneway floor, then fall while steering. */
   | { readonly kind: 'drop'; readonly steer: Dir }
   /** Wait until the switch cooldown is over, switch to the next member, then land. */
-  | { readonly kind: 'switch' };
+  | { readonly kind: 'switch' }
+  /** Press up for one tick on the ground: a `door` exit (ADR-0018). Only counts if a room change starts. */
+  | { readonly kind: 'up' };
 
 const JUMP = actionMask('jump');
 const DOWN = actionMask('down');
 const SWITCH = actionMask('switch');
+const UP = actionMask('up');
 const DIR_MASK: Record<Dir, number> = {
   [-1]: actionMask('left'),
   0: 0,
@@ -62,6 +65,11 @@ export interface Sim {
   readonly helds: number[];
   readonly budget: Budget;
   readonly maxTicks: number;
+  /**
+   * After the landing, keep going with nothing held until a room change (ADR-0018) and the
+   * going-down effect (ADR-0025) are over and the body stands (ADR-0029). Off for `solveRoom`.
+   */
+  readonly settle?: boolean;
 }
 
 export type MacroOutcome =
@@ -72,7 +80,9 @@ export type MacroOutcome =
   /** No landing within the tick limit. */
   | { readonly status: 'timeout' }
   /** The step budget ran out. */
-  | { readonly status: 'budget' };
+  | { readonly status: 'budget' }
+  /** The game is over (ADR-0028): nothing can happen any more, a dead end (ADR-0029). */
+  | { readonly status: 'gameOver' };
 
 class Stop extends Error {
   constructor(readonly outcome: MacroOutcome) {
@@ -101,7 +111,13 @@ function tick(sim: Sim, held: number): void {
   sim.budget.steps++;
   sim.held = held;
   sim.helds.push(held);
+  if (sim.world.gameOver) {
+    throw new Stop({ status: 'gameOver' });
+  }
 }
+
+/** A room change or the going-down effect is still running: the input is dropped meanwhile. */
+const busy = (world: World) => world.transition.phase !== 'none' || world.down.phase !== 'none';
 
 function fall(sim: Sim, steer: Dir): void {
   while (!isGrounded(sim.world)) {
@@ -211,6 +227,28 @@ export function runMacro(sim: Sim, macro: Macro, bucketOf: (x: number) => number
         }
         fall(sim, 0);
         break;
+      }
+      case 'up': {
+        if (!isGrounded(sim.world) || busy(sim.world)) {
+          return { status: 'skipped' };
+        }
+        const room = sim.world.roomId;
+        const spawn = sim.world.party.spawnId;
+        if ((sim.held & UP) !== 0) {
+          tick(sim, 0);
+        }
+        tick(sim, UP);
+        const went = sim.world.roomId !== room || sim.world.party.spawnId !== spawn;
+        if (sim.world.transition.phase === 'none' && !went) {
+          // No door here (or it is closed): the press only grabbed a ladder or did nothing.
+          return { status: 'skipped' };
+        }
+        break;
+      }
+    }
+    if (sim.settle === true) {
+      while (busy(sim.world) || !isGrounded(sim.world)) {
+        tick(sim, 0);
       }
     }
     return sim.helds.length === startTicks

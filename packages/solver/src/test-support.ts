@@ -4,12 +4,16 @@ import {
   type CharacterDef,
   CONTACT_GROUNDED,
   createWorld,
+  type EventZone,
+  type ExitDef,
   type FeelProfile,
   FX_ONE,
+  type GimmickPlacement,
   type PackRuntime,
   type PartyRules,
   Player,
   type ReplayFile,
+  type RoomData,
   runReplayHeadless,
   startOf,
   step,
@@ -24,7 +28,7 @@ import {
   TEST_TILE_CLASSES,
   WALKER,
 } from '@retro-action-engine/core/testing';
-import type { Foothold, FootholdReport, ScopeReport, SolveReport } from './types';
+import type { Foothold, FootholdReport, ScopeReport, SolveReport, WorldReport } from './types';
 
 export interface RoomFixture {
   /** `.` empty, `#` full, `=` oneway, `~` full unless the character has `move:swim`, `H` ladder. */
@@ -231,4 +235,124 @@ export function jumpPresses(runtime: PackRuntime, replay: ReplayFile) {
     step(world, frame, runtime);
   }
   return presses;
+}
+
+// ---- Several rooms (ADR-0029) ----
+
+/** Tile class id of the HP-draining test tile `^` (kind `spikes`). */
+const SPIKES = 90;
+
+export interface WorldRoomFixture {
+  /** As in `RoomFixture`, plus `^`: an empty tile that drains HP (kind `spikes`). */
+  readonly rows: readonly string[];
+  /** Spawn tiles: the character stands with its feet on the bottom edge of the tile. */
+  readonly spawns: Readonly<Record<string, readonly [col: number, row: number]>>;
+  readonly exits?: readonly ExitDef[];
+  readonly gimmicks?: readonly GimmickPlacement[];
+  readonly zones?: readonly EventZone[];
+}
+
+/** A rectangle of whole tiles, in Fx (tile size 16). */
+export function tileRect(col: number, row: number, cols: number, rows: number) {
+  const T = 16 * FX_ONE;
+  return { x: col * T, y: row * T, w: cols * T, h: rows * T };
+}
+
+/**
+ * A runtime with several rooms of 16 px tiles and the test characters. `base` gives the feel,
+ * members and switching, as for `roomRuntime`; `rules`, `items` and `roomTransition` are added on
+ * top.
+ */
+export function worldRuntime(
+  rooms: Readonly<Record<string, WorldRoomFixture>>,
+  extra: Partial<Pick<PackRuntime, 'items' | 'roomTransition'>> & {
+    readonly rules?: Partial<PackRuntime['rules']>;
+    readonly base?: Partial<RoomFixture>;
+  } = {},
+): PackRuntime {
+  const T = 16;
+  const first = Object.values(rooms)[0] as WorldRoomFixture;
+  const base = roomRuntime({
+    rows: first.rows.map((row) => row.replaceAll('^', '.')),
+    tileSize: T,
+    spawn: [0, 0],
+    ...extra.base,
+  });
+  const built: Record<string, RoomData> = {};
+  for (const [id, room] of Object.entries(rooms)) {
+    const grid = buildRoom(
+      room.rows.map((row) => row.replaceAll('^', '.')),
+      T,
+    );
+    const collision = new Uint16Array(grid.collision);
+    room.rows.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) {
+        if (row[c] === '^') collision[r * grid.widthTiles + c] = SPIKES;
+      }
+    });
+    built[id] = {
+      id,
+      widthTiles: grid.widthTiles,
+      heightTiles: grid.heightTiles,
+      collision,
+      tileClasses: [...TEST_TILE_CLASSES, { id: SPIKES, solid: 'none', hazard: 'spikes' }],
+      spawns: Object.fromEntries(
+        Object.entries(room.spawns).map(([spawnId, [col, row]]) => [
+          spawnId,
+          { x: Math.floor((col * T + T / 2) * FX_ONE), y: (row + 1) * T * FX_ONE },
+        ]),
+      ),
+      ...(room.exits === undefined ? {} : { exits: room.exits }),
+      ...(room.gimmicks === undefined ? {} : { gimmicks: room.gimmicks }),
+      ...(room.zones === undefined ? {} : { zones: room.zones }),
+    };
+  }
+  return {
+    ...base,
+    rooms: built,
+    ...(extra.items === undefined ? {} : { items: extra.items }),
+    ...(extra.roomTransition === undefined ? {} : { roomTransition: extra.roomTransition }),
+    rules: { ...base.rules, ...extra.rules },
+  };
+}
+
+/**
+ * Checks every reached foothold of a world report independently of the solver: its replay ends
+ * in that room, standing on the foothold. Returns what is wrong, one line per problem.
+ */
+export function placeProblems(runtime: PackRuntime, report: WorldReport): string[] {
+  const problems: string[] = [];
+  for (const room of report.rooms) {
+    for (const foothold of room.footholds) {
+      const where = `${room.roomId}/${foothold.id}`;
+      if (foothold.status === 'unreached') {
+        if (foothold.witness !== undefined) problems.push(`${where}: unreached with a witness`);
+        continue;
+      }
+      const replay = foothold.witness?.replay;
+      if (replay === undefined) {
+        problems.push(`${where}: no witness`);
+        continue;
+      }
+      if (runReplayHeadless(replay, runtime).world.roomId !== room.roomId) {
+        problems.push(`${where}: the replay ends in another room`);
+      } else if (!replayEndsOn(runtime, replay, foothold)) {
+        problems.push(`${where}: the replay does not end on it`);
+      }
+    }
+    if (room.footholds.some((f) => f.status === 'reached') && !room.entered) {
+      problems.push(`${room.roomId}: footholds reached in a room never entered`);
+    }
+  }
+  return problems;
+}
+
+/** The foothold of a room in a world report that covers the given tile. */
+export function placeAt(report: WorldReport, roomId: string, col: number, row: number) {
+  const room = report.rooms.find((r) => r.roomId === roomId);
+  const found = room?.footholds.find((f) => f.row === row && f.colFrom <= col && col <= f.colTo);
+  if (found === undefined) {
+    throw new Error(`no foothold at ${roomId} column ${col}, row ${row}`);
+  }
+  return found;
 }

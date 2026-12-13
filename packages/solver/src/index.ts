@@ -8,19 +8,25 @@ export {
   type Rise,
 } from './probe';
 export { ProofError, solveRoom } from './solve';
+export { solveWorld } from './solve-world';
 export type {
   Blocker,
   EstimatedBlocker,
   Foothold,
   FootholdReport,
   MacroKind,
+  PlaceReport,
   ProvenBlocker,
   ReturnReport,
+  RoomReach,
   Scope,
   ScopeReport,
   SolveReport,
   SolverOptions,
   SolveStats,
+  StageReport,
   Witness,
+  WorldOptions,
+  WorldReport,
 } from './types';
-export { replayFromHelds, verifyWitness, WitnessError } from './witness';
+export { replayFromHelds, verifyFromStart, verifyWitness, WitnessError } from './witness';

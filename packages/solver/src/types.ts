@@ -25,7 +25,8 @@ export type MacroKind =
   | 'walkOffFall'
   | 'walkOffJump'
   | 'drop'
-  | 'switch';
+  | 'switch'
+  | 'up';
 
 /**
  * A run of adjacent tiles to stand on. Columns are inclusive. For one character, the tiles it
@@ -189,6 +190,81 @@ export interface SolveReport {
     readonly maxMacroTicks: number;
     readonly maxNodes: number;
     readonly maxSteps: number;
+  };
+  readonly totals: { readonly steps: number; readonly elapsedMs?: number };
+}
+
+/** Options of `solveWorld` (ADR-0029): those of `solveRoom`, and the stage limit. */
+export interface WorldOptions extends SolverOptions {
+  /** Stages solved at most; past it the report is not complete. Default 256. */
+  readonly maxStages?: number;
+}
+
+/** A foothold of a room over the whole game (ADR-0029). */
+export interface PlaceReport extends Foothold {
+  /** `unreached` means "no path found" (A-3a proves nothing impossible). */
+  readonly status: 'reached' | 'unreached';
+  /** Reached only: a verified replay from the start of the game that ends standing on it. */
+  readonly witness?: Witness;
+}
+
+/** One room over the whole game (ADR-0029). */
+export interface RoomReach {
+  readonly roomId: string;
+  /** Some stage was in the room. */
+  readonly entered: boolean;
+  /** Terrain footholds (gimmick walls left out), merged for the party, as in `solveRoom`. */
+  readonly footholds: readonly PlaceReport[];
+}
+
+/**
+ * A stage (ADR-0029): the party in a room with some key state, solved from the exact world of
+ * its first landing. `start` is the start of the game; `room` began in another room through an
+ * exit or a respawn; `state` began in the same room when the flags, items or respawn point
+ * changed.
+ */
+export interface StageReport {
+  readonly id: number;
+  /** The stage it was found from; -1 for the start. */
+  readonly parent: number;
+  readonly cause: 'start' | 'room' | 'state';
+  readonly roomId: string;
+  /** The spawn the room was entered at. */
+  readonly spawnId: string;
+  readonly activeCharacter: string;
+  readonly flags: Readonly<Record<string, number | boolean>>;
+  readonly inventory: Readonly<Record<string, number>>;
+  readonly respawn: { readonly roomId: string; readonly spawnId: string } | null;
+  /** False when a limit cut the stage's search short. */
+  readonly complete: boolean;
+  readonly nodes: number;
+  /** A verified replay from the start of the game to the stage's first landing. */
+  readonly witness: Witness;
+}
+
+export interface WorldReport {
+  readonly start: {
+    readonly roomId: string;
+    readonly spawnId: string;
+    readonly feelProfile: string;
+  };
+  /** False when a limit cut the analysis short: unreached footholds may be reachable. */
+  readonly complete: boolean;
+  /** Every room of the pack, in id order. */
+  readonly rooms: readonly RoomReach[];
+  /** The stages in the order they were found (breadth-first). */
+  readonly stages: readonly StageReport[];
+  readonly limits: SolveReport['limits'] & { readonly maxStages: number };
+  readonly stats: {
+    readonly stages: number;
+    /** Search nodes over all stages. */
+    readonly nodes: number;
+    readonly macros: number;
+    readonly timeouts: number;
+    /** Macros that ended the game (ADR-0028): dead ends. */
+    readonly gameOvers: number;
+    /** Witness replays run through `runReplayHeadless` and checked. */
+    readonly replaysVerified: number;
   };
   readonly totals: { readonly steps: number; readonly elapsedMs?: number };
 }

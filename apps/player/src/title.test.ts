@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { MenuButton } from './menu';
 import { MENU_STRINGS } from './menu-strings';
 import { loadSamplePack } from './test-support';
-import { OPEN_TITLE, type TitleState, titleStep, titleView } from './title';
+import { OPEN_TITLE, openTitle, type TitleState, titleStep, titleView } from './title';
 
 let runtime: LoadedRuntime;
 let title: UiTitleDef;
@@ -35,7 +35,18 @@ describe('title screen (ADR-0023)', () => {
     expect(press(['up', 'confirm']).effects).toEqual(['settings']);
     expect(press(['down', 'down', 'confirm']).effects).toEqual(['start']);
     // Cancel does nothing on the title: there is nothing to go back to.
-    expect(press(['down', 'cancel'])).toEqual({ state: { chosen: 1 }, effects: [] });
+    expect(press(['down', 'cancel'])).toEqual({
+      state: { ...OPEN_TITLE, chosen: 1 },
+      effects: [],
+    });
+  });
+
+  it('puts "continue" first, and opens on it, when there is a save (ADR-0027)', () => {
+    const withSave = openTitle(true);
+    expect(withSave.items).toEqual(['continue', 'start', 'settings']);
+    expect(press(['confirm'], withSave).effects).toEqual(['continue']);
+    expect(press(['down', 'confirm'], withSave).effects).toEqual(['start']);
+    expect(openTitle(false)).toEqual(OPEN_TITLE);
   });
 
   for (const lang of ['ja', 'en'] as const) {
@@ -60,7 +71,7 @@ describe('title screen (ADR-0023)', () => {
       }
       expect(view.texts.map((t) => t.color)).toEqual([ui.colors.accent, ui.colors.text]);
       // The chosen line moves the highlight and the cursor with it.
-      const down = titleView({ chosen: 1 }, look);
+      const down = titleView({ ...OPEN_TITLE, chosen: 1 }, look);
       expect(down.texts.map((t) => t.color)).toEqual([ui.colors.text, ui.colors.accent]);
       const cursorY = (v: typeof view) =>
         Math.min(

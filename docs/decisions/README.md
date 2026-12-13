@@ -32,6 +32,7 @@
 | [ADR-0024](ADR-0024-enemy-behaviors-and-drops.md) | 敵の残りの動き、フラグの条件、イベント、ドロップ | M3-4b | Accepted |
 | [ADR-0025](ADR-0025-down-effect.md) | 倒れたときの演出 | M3-4d | Accepted |
 | [ADR-0026](ADR-0026-projectiles.md) | 弾と砲台 | M3-4c | Accepted |
+| [ADR-0027](ADR-0027-save-points.md) | セーブポイント、セーブとロード | M3-5a | Accepted |
 
 ## 書式
 

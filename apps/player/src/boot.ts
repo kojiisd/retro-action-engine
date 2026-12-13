@@ -36,6 +36,15 @@ import {
 } from './menu';
 import { menuStrings } from './menu-strings';
 import {
+  makeSave,
+  readSlot,
+  type SaveData,
+  type SlotId,
+  saveKey,
+  slotsOf,
+  startOf,
+} from './save-data';
+import {
   effectiveInterpolation,
   type InterpolationMode,
   type KeyValueStore,
@@ -45,7 +54,15 @@ import {
   type TouchPadMode,
 } from './settings';
 import { createGearButton, createSettingsPanel } from './settings-panel';
-import { OPEN_TITLE, type TitleState, titleStep, titleView } from './title';
+import {
+  openSlotList,
+  type SlotListState,
+  type SlotRow,
+  slotListStep,
+  slotListView,
+  slotRows,
+} from './slot-list';
+import { openTitle, type TitleState, titleStep, titleView } from './title';
 import { NO_TOAST, type ToastState, toastsAfter, toastView } from './toast';
 import { createTouchLayoutEditor, type TouchLayoutEditor } from './touch-layout-editor';
 import { touchPadVisible } from './touch-visibility';
@@ -95,6 +112,8 @@ export interface BootOptions {
   /** The settings screen (docs/input-and-feel.md 4.3) and where settings are kept (ADR-0011). */
   readonly settings: {
     readonly store: KeyValueStore;
+    /** Asks the browser to keep the storage (ADR-0011); called on the first save (ADR-0027). */
+    readonly persist?: () => void;
     readonly strings: UiStrings;
     /** Where the gear button and the panel are added. */
     readonly container: HTMLElement;
@@ -153,8 +172,24 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   // The title screen (ADR-0023): open from the start in a pack that has one. Behind it the game
   // stands still at the pack's background place; "start" begins a new game at the entry.
   const titleDef = runtime.ui?.title;
-  let title: TitleState | null = titleDef === undefined ? null : OPEN_TITLE;
   const first: StartState = titleDef === undefined ? start : { ...start, ...titleDef.background };
+  // ---- saves (ADR-0027): what each slot holds now; kept up to date as the game saves ----
+  const store = options.settings.store;
+  const readSlots = () =>
+    Promise.all(
+      slotsOf(runtime).map(async (id) => ({
+        id,
+        content: readSlot(
+          await store.get(saveKey(runtime.id, id)).catch(() => undefined),
+          runtime,
+          id,
+        ),
+      })),
+    );
+  let slotContents = await readSlots();
+  // "Continue" first when there is a save this pack can load.
+  let title: TitleState | null =
+    titleDef === undefined ? null : openTitle(slotContents.some((s) => s.content.kind === 'ok'));
   const debug = options.debug;
   const meter = debug === undefined ? undefined : new LatencyMeter(debug.now);
 
@@ -164,6 +199,13 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   // The game menu (ADR-0020): open while not null; the presses since the last frame, in the
   // order they came (two presses can fall in one frame).
   let gameMenu: MenuState | null = null;
+  // The save window at a save point, or the load window from the title (ADR-0027).
+  let slotList: {
+    readonly purpose: 'save' | 'load';
+    readonly rows: readonly SlotRow[];
+    readonly state: SlotListState;
+    readonly where?: { readonly roomId: string; readonly spawnId: string };
+  } | null = null;
   let gameMenuPressed: number[] = [];
   // After closing, the resync reports a still-held menu button as pressed again: ignore `menu`
   // until it has been let go.
@@ -171,7 +213,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   const buffer = new InputBuffer({
     onPressed: (mask) => {
       if ((mask & MENU) !== 0) menuPressed = true;
-      if (gameMenu !== null || title !== null) gameMenuPressed.push(mask);
+      if (gameMenu !== null || title !== null || slotList !== null) gameMenuPressed.push(mask);
       meter?.pressed();
     },
   });
@@ -339,7 +381,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   };
   // ---- messages at the bottom of the screen (ADR-0021) ----
   let toasts: ToastState = NO_TOAST;
-  const noticeText = (notice: Notice): string => {
+  const noticeText = (notice: Extract<Notice, { kind: 'pickup' }>): string => {
     const name = itemLook(runtime, notice.itemId, language).name;
     return mStrings.got(notice.count > 1 ? `${name} x${notice.count}` : name);
   };
@@ -376,11 +418,86 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       }
     }
   };
+  // ---- the save and load windows (ADR-0027) ----
+  const entranceKey = () => `${session.roomEntrance.roomId}\n${session.roomEntrance.spawnId}`;
+  let lastEntrance = '';
+  // Play time before the game in progress started (from its save).
+  let playtimeBase = 0;
+  let persistAsked = false;
+  const writeSave = (slot: SlotId, where: { roomId: string; spawnId: string }) => {
+    const data = makeSave(
+      runtime,
+      session.progress(),
+      where,
+      slot,
+      playtimeBase + session.tick,
+      new Date().toISOString(),
+    );
+    slotContents = slotContents.map((s) =>
+      s.id === slot ? { id: slot, content: { kind: 'ok', save: data } } : s,
+    );
+    if (!persistAsked) {
+      persistAsked = true;
+      options.settings.persist?.();
+    }
+    return save(store.set(saveKey(runtime.id, slot), data));
+  };
+  const openSlots = (purpose: 'save' | 'load', where?: { roomId: string; spawnId: string }) => {
+    const rows = slotRows(purpose, slotContents, mStrings);
+    slotList = {
+      purpose,
+      rows,
+      state: openSlotList(rows),
+      ...(where === undefined ? {} : { where }),
+    };
+    gameMenuPressed = [];
+  };
+  // Back to the game (or the title) from "everything released", as after a menu.
+  const closeSlots = () => {
+    slotList = null;
+    buffer.focusLost();
+    gate.block(heldNow());
+  };
+  const loadSave = (data: SaveData) => {
+    title = null;
+    slotList = null;
+    session.restart(startOf(runtime, data, NEW_GAME_SEED, session.startState.feelProfile));
+    playtimeBase = data.playtimeTicks;
+    lastEntrance = entranceKey();
+    buffer.focusLost();
+    gate.block(heldNow());
+  };
+  const runSlots = () => {
+    const list = slotList;
+    if (list === null) return;
+    const presses = gameMenuPressed;
+    gameMenuPressed = [];
+    for (const [button] of presses.flatMap((pressed) =>
+      MENU_BUTTONS.filter(([, m]) => (pressed & m) !== 0),
+    )) {
+      if (slotList === null) break;
+      const result = slotListStep(slotList.state, button, slotList.rows);
+      slotList = { ...slotList, state: result.state };
+      if (result.effect === undefined) continue;
+      if (result.effect === 'cancel') {
+        closeSlots();
+      } else if (list.purpose === 'save' && list.where !== undefined) {
+        void writeSave(result.effect, list.where);
+        toasts = toastsAfter(toasts, [mStrings.save.done], 0);
+        closeSlots();
+      } else {
+        const chosen = slotContents.find((s) => s.id === result.effect)?.content;
+        if (chosen?.kind === 'ok') loadSave(chosen.save);
+      }
+    }
+  };
   // ---- the title screen (ADR-0023) ----
   const startGame = () => {
     if (title === null) return;
     title = null;
     session.restart({ ...start, feelProfile: session.startState.feelProfile });
+    playtimeBase = 0;
+    lastEntrance = entranceKey();
     // Start from "everything released", as after a menu: the confirm press does not jump.
     buffer.focusLost();
     gate.block(heldNow());
@@ -396,6 +513,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       const result = titleStep(title, button);
       title = result.state;
       if (result.effect === 'start') startGame();
+      else if (result.effect === 'continue') openSlots('load');
       else if (result.effect === 'settings') openMenu();
     }
   };
@@ -403,6 +521,8 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   const toggleMenus = () => {
     if (editor?.open === true) closeEditor();
     else if (panel.open) closeMenu();
+    // The save and load windows close as with cancel (ADR-0027).
+    else if (slotList !== null) closeSlots();
     // On the title, `menu` and the gear open the settings, not the game menu (ADR-0023).
     else if (title !== null) openMenu();
     else if (ui === undefined) openMenu();
@@ -494,10 +614,13 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     settingsSaved: () => Promise.all([...pendingSaves]).then(() => undefined),
     menu: () => gameMenu,
     title: () => title !== null,
+    titleItem: () => (title === null ? null : (title.items[title.chosen] ?? null)),
     // A replay is a game: it starts with the title closed.
     beforeReplay: () => {
       title = null;
+      slotList = null;
     },
+    slots: () => slotList?.purpose ?? null,
     toast: () => toasts.current?.text ?? null,
   });
 
@@ -535,15 +658,39 @@ export async function bootGame(options: BootOptions): Promise<Game> {
         menuPressed = false;
         toggleMenus();
       } else if (!panel.open && editor?.open !== true) {
-        if (title !== null) runTitle();
+        if (slotList !== null) runSlots();
+        else if (title !== null) runTitle();
         else runGameMenu();
       }
       gameMenuPressed = [];
       // No time passes in the game while a menu, the settings or the pad editor are open.
-      const paused = panel.open || editor?.open === true || gameMenu !== null || title !== null;
+      const paused =
+        panel.open ||
+        editor?.open === true ||
+        gameMenu !== null ||
+        title !== null ||
+        slotList !== null;
       const view = session.frame(paused ? 0 : deltaMs);
+      if (title === null && !session.replaying) {
+        // `up` at a save point: the save window (ADR-0027).
+        const at = view.notices.find((n) => n.kind === 'savePoint');
+        if (at !== undefined && slotContents.length > 0) {
+          openSlots('save', { roomId: at.roomId, spawnId: at.spawnId });
+        }
+        // A room entered: the autosave.
+        if (entranceKey() !== lastEntrance) {
+          lastEntrance = entranceKey();
+          if (runtime.rules.save?.autosave.onRoomTransition === true && slotContents.length > 0) {
+            void writeSave('auto', session.roomEntrance);
+          }
+        }
+      }
       // The message's time runs with the game's: not while a menu is open.
-      toasts = toastsAfter(toasts, view.notices.map(noticeText), paused ? 0 : deltaMs);
+      toasts = toastsAfter(
+        toasts,
+        view.notices.flatMap((n) => (n.kind === 'pickup' ? [noticeText(n)] : [])),
+        paused ? 0 : deltaMs,
+      );
       meter?.ticked(view.ticks);
       updatePad(view.ui.canSwitch);
       return view;
@@ -574,6 +721,15 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       : {
           overlay: () => {
             const { width, height } = runtime.display;
+            if (slotList !== null) {
+              return slotListView(slotList.state, {
+                ui,
+                heading: slotList.purpose === 'save' ? mStrings.save.question : mStrings.save.load,
+                rows: slotList.rows,
+                width,
+                height,
+              });
+            }
             if (title !== null && titleDef !== undefined) {
               return titleView(title, { ui, title: titleDef, strings: mStrings, width, height });
             }

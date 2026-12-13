@@ -139,7 +139,8 @@ const swing = () =>
     .tap('attack')
     .wait(SWING.frames.length * 4)
     .build();
-const notices = (outs: readonly StepOutput[]) => outs.flatMap((o) => o.notices);
+const notices = (outs: readonly StepOutput[]) =>
+  outs.flatMap((o) => o.notices).flatMap((n) => (n.kind === 'pickup' ? [n] : []));
 
 /** A full-height column of tiles at `col` (nothing to jump over). */
 function column(col: number, tile: string): string[] {

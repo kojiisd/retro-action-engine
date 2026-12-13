@@ -41,6 +41,10 @@ export interface EngineStats {
   readonly toast: string | null;
   /** Whether the title screen is open (ADR-0023). */
   readonly title: boolean;
+  /** The title's item chosen now (ADR-0027: `continue` comes first when there is a save). */
+  readonly titleItem: string | null;
+  /** The save or load window open now (ADR-0027), or null. */
+  readonly slots: 'save' | 'load' | null;
 }
 
 /** `window.__engine` (docs/input-and-feel.md 12). Only in dev and e2e builds. */
@@ -77,8 +81,12 @@ export interface HookTargets {
   readonly toast?: () => string | null;
   /** Whether the title screen is open (ADR-0023). */
   readonly title?: () => boolean;
+  /** The title's item chosen now, or null without a title. */
+  readonly titleItem?: () => string | null;
   /** Called before a replay starts: a replay is a game, so it closes the title (ADR-0023). */
   readonly beforeReplay?: () => void;
+  /** The save or load window open now (ADR-0027), or null. */
+  readonly slots?: () => 'save' | 'load' | null;
 }
 
 export function createEngineHooks({
@@ -89,7 +97,9 @@ export function createEngineHooks({
   menu,
   toast,
   title,
+  titleItem,
   beforeReplay,
+  slots,
 }: HookTargets): EngineHooks {
   let pending: { reject: (error: Error) => void } | undefined;
 
@@ -141,6 +151,8 @@ export function createEngineHooks({
       inventory: session.uiState.inventory,
       toast: toast?.() ?? null,
       title: title?.() ?? false,
+      titleItem: titleItem?.() ?? null,
+      slots: slots?.() ?? null,
     }),
 
     setFeelProfile(id) {

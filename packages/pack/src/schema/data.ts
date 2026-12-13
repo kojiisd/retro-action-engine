@@ -117,6 +117,13 @@ export const rulesSchema = z.looseObject({
   gating: z.object({ subject: z.enum(['active', 'anyInParty']) }).optional(),
   combat: z.lazy(() => combatSchema).optional(),
   drops: z.lazy(() => dropRulesSchema).optional(),
+  // Saves (ADR-0007, ADR-0027): read by the app.
+  save: z
+    .object({
+      slots: z.int().min(1).max(3),
+      autosave: z.object({ onRoomTransition: z.boolean() }),
+    })
+    .optional(),
 });
 
 const spriteRef = z.object({ atlas: name, frame: name });

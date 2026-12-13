@@ -259,9 +259,10 @@ describe('packs/sample', () => {
     expect(drive.takeWayOn()).toBe('warp');
     expect(world.roomId).toBe('hub');
     // Back in the hub: the rock stays broken and the pickaxe gone; nothing of them is drawn
-    // (only the map, on the right shelf, is still there).
+    // (only the save point, which always stays, and the map on the right shelf are there).
     const [out] = drive.play(script().build(1));
     expect(out?.render.sprites.filter((sprite) => sprite.id < 0).map((s) => s.frame)).toEqual([
+      'gimmicks/save',
       'items/map',
     ]);
     expect(out?.ui.inventory).toEqual([{ id: 'pickaxe', count: 1 }]);
@@ -287,7 +288,7 @@ describe('packs/sample', () => {
     drive.place(fromPx(78 * T + T / 2), fromPx(shelfRow * T));
     expect(drive.walkTo(map.rect.x + (map.rect.w >> 1), 600)).toBe(true);
     expect(world.inventory.map).toBe(1);
-    expect(drive.notices.map((n) => n.itemId)).toEqual(['map']);
+    expect(drive.notices.map((n) => (n.kind === 'pickup' ? n.itemId : n.kind))).toEqual(['map']);
     expect(roomMap(world, runtime).revealed).toBe(true);
   });
 

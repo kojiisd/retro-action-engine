@@ -3,6 +3,7 @@ export { IssueList, type PackIssue, PackLoadError, pointer } from './errors';
 export { glyphIndex, layoutText, textWidth } from './font';
 export { type FetchLike, type LoadedPack, type LoadedRuntime, loadPack } from './load';
 export { PathError, packUrl, resolvePackPath } from './paths';
+export { parseRange, satisfiesRange } from './semver';
 export {
   localize,
   MAX_NAME_LENGTH,

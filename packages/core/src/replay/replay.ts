@@ -1,6 +1,6 @@
 import { hashWorld, type WorldHash } from '../hash/hash';
 import { EMPTY_FRAME, type InputFrame } from '../input/frame';
-import type { PackRuntime, StartState } from '../runtime/pack';
+import type { PackRuntime, Progress, StartState } from '../runtime/pack';
 import { createWorld, step } from '../sim/sim';
 import type { World } from '../world/world';
 
@@ -23,6 +23,8 @@ export interface ReplayFile {
     readonly roomId: string;
     readonly spawnId: string;
     readonly party?: readonly string[];
+    /** A saved game's progress, for a replay that starts from a save (ADR-0027). */
+    readonly progress?: Progress;
   };
   readonly frames: ReadonlyArray<ReplayRun>;
   readonly checkpoints?: ReadonlyArray<{ readonly tick: number; readonly hash: WorldHash }>;
@@ -70,6 +72,7 @@ export class Recorder {
         roomId: start.roomId,
         spawnId: start.spawnId,
         ...(start.party === undefined ? {} : { party: [...start.party] }),
+        ...(start.progress === undefined ? {} : { progress: start.progress }),
       },
       frames: this.frames.map(
         ([count, held, pressed, released, command]): ReplayRun =>
@@ -135,6 +138,7 @@ export function startOf(file: ReplayFile): StartState {
     seed: file.seed,
     feelProfile: file.feelProfile,
     ...(file.start.party === undefined ? {} : { party: file.start.party }),
+    ...(file.start.progress === undefined ? {} : { progress: file.start.progress }),
   };
 }
 

@@ -37,6 +37,14 @@
         "atlas": "objects",
         "frame": "gimmicks/gate"
       }
+    },
+    {
+      "id": "save-stone",
+      "type": "savePoint",
+      "sprite": {
+        "atlas": "objects",
+        "frame": "gimmicks/save"
+      }
     }
   ]
 }

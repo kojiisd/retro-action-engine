@@ -65,7 +65,7 @@ function packFiles(): Files {
         feel: 'data/feel.json',
         input: 'data/input.json',
       },
-      saveCompat: '1',
+      saveCompat: '>=1.0.0 <2.0.0',
       licenses: { code: 'MIT', assets: 'CC0-1.0' },
       credits: 'credits.json',
     },
@@ -1275,6 +1275,54 @@ describe('loadPack: items, gimmicks and events (ADR-0021)', () => {
   });
   const fx = (px: number) => px * 256;
 
+  it('keeps saveCompat, and refuses a range the app cannot read (ADR-0027)', async () => {
+    const { runtime } = await loadPack(memoryFetch(withGimmicks([])), BASE);
+    expect(runtime.saveCompat).toBe('>=1.0.0 <2.0.0');
+    const caret = edit(withGimmicks([]), 'pack.json', (m) => {
+      m.saveCompat = '^1.0.0';
+    });
+    expect(await issuesOf(caret)).toEqual([
+      'pack.json#/saveCompat: saveCompat must be comparators like ">=0.1.0 <0.2.0"',
+    ]);
+  });
+
+  it('reads save points, each adding a spawn at its bottom center, and the save rules (ADR-0027)', async () => {
+    const files = withGimmicks([gimmick(21, 'stone', 48, 16, 16, 16)]);
+    (files['data/gimmicks.json'] as Json).gimmicks.push({
+      id: 'stone',
+      type: 'savePoint',
+      sprite: { atlas: 'objects', frame: 'rock' },
+    });
+    edit(files, 'data/rules.json', (r) => {
+      r.save = { slots: 3, autosave: { onRoomTransition: true } };
+    });
+    const { runtime } = await loadPack(memoryFetch(files), BASE);
+    const room = runtime.rooms.start;
+    expect(room?.gimmicks?.find((g) => g.objectId === 21)).toEqual({
+      objectId: 21,
+      type: 'savePoint',
+      rect: { x: fx(48), y: fx(16), w: fx(16), h: fx(16) },
+      flag: 'obj:start:21',
+      sprite: { atlas: 'objects', frame: 'rock' },
+    });
+    expect(room?.spawns['save:21']).toEqual({ x: fx(56), y: fx(32) });
+    expect(runtime.rules.save).toEqual({ slots: 3, autosave: { onRoomTransition: true } });
+
+    const tooMany = withGimmicks([]);
+    edit(tooMany, 'data/rules.json', (r) => {
+      r.save = { slots: 4, autosave: { onRoomTransition: true } };
+    });
+    expect(await issuesOf(tooMany)).toEqual([
+      'data/rules.json#/save/slots: Too big: expected number to be <=3',
+    ]);
+    const bad = withGimmicks([gimmick(21, 'stone', 48, 16, 16, 16, [prop('flag', 'x')])]);
+    (bad['data/gimmicks.json'] as Json).gimmicks.push({ id: 'stone', type: 'savePoint' });
+    expect(await issuesOf(bad)).toEqual([
+      'data/gimmicks.json#/gimmicks/4/sprite: a "savePoint" needs a sprite',
+      'rooms/start.tmj#/layers/2/objects/1/properties/flag: a "savePoint" has no parameter "flag"',
+    ]);
+  });
+
   it('reads items, gimmicks merged with their object, and the rules', async () => {
     const files = withGimmicks([
       gimmick(7, 'charm', 20, 20, 8, 8),
@@ -1430,7 +1478,7 @@ describe('loadPack: items, gimmicks and events (ADR-0021)', () => {
     });
     edit(files, 'data/gimmicks.json', (f) => {
       f.gimmicks.push(
-        { id: 'save', type: 'savePoint', sprite: { atlas: 'objects', frame: 'rock' } },
+        { id: 'save', type: 'warp', sprite: { atlas: 'objects', frame: 'rock' } },
         {
           id: 'rubble',
           type: 'breakable',
@@ -1447,7 +1495,7 @@ describe('loadPack: items, gimmicks and events (ADR-0021)', () => {
     expect(await issuesOf(files)).toEqual([
       'data/items.json#/items/1/effect: effect comes with items to use (not supported yet)',
       'data/items.json#/items/2/id: item "charm" is defined twice',
-      'data/gimmicks.json#/gimmicks/4/type: type "savePoint" is not supported yet (pickup, breakable, switch, gate work)',
+      'data/gimmicks.json#/gimmicks/4/type: type "warp" is not supported yet (pickup, breakable, switch, gate, savePoint work)',
       'data/gimmicks.json#/gimmicks/5/drops: drops of a "breakable" is not supported yet',
       'data/gimmicks.json#/gimmicks/5/sprite/frame: frame "nope" is not in atlas "objects"',
       'data/gimmicks.json#/gimmicks/6/sprite: a "switch" needs a sprite',

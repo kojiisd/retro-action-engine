@@ -1,4 +1,5 @@
 import {
+  activeCharacter,
   type CharacterDef,
   type CollisionGrid,
   hashWorld,
@@ -10,6 +11,7 @@ import {
   type World,
 } from '@retro-action-engine/core';
 import { type FootholdIndex, standingOn } from './footholds';
+import type { Foothold } from './types';
 
 /** Thrown when a path the search found does not replay: a solver bug, never a report entry. */
 export class WitnessError extends Error {
@@ -59,4 +61,39 @@ export function verifyWitness(
   if (hi !== expectedHi || lo !== expectedLo) {
     throw new WitnessError('the replay ends in a different state than the search reached');
   }
+}
+
+/**
+ * The soundness gate over the whole game (ADR-0029): replays the inputs from the start of the
+ * game and checks that the run ends in exactly the state the search saw and, given a run of
+ * merged footholds, standing on it. Returns the replay.
+ */
+export function verifyFromStart(
+  runtime: PackRuntime,
+  start: StartState,
+  helds: readonly number[],
+  expected: World,
+  standing?: {
+    readonly grid: CollisionGrid;
+    readonly index: FootholdIndex;
+    readonly runs: readonly Foothold[];
+    readonly runOf: readonly number[];
+    readonly run: number;
+  },
+): ReplayFile {
+  const replay = replayFromHelds(runtime, start, helds);
+  const result = runReplayHeadless(replay, runtime);
+  const [hi, lo] = result.hash;
+  const [expectedHi, expectedLo] = hashWorld(expected);
+  if (hi !== expectedHi || lo !== expectedLo) {
+    throw new WitnessError('the replay ends in a different state than the search reached');
+  }
+  if (standing !== undefined) {
+    const { grid, index, runOf, run } = standing;
+    const on = standingOn(grid, index, result.world, activeCharacter(result.world, runtime));
+    if (!on.some((foothold) => runOf[foothold] === run)) {
+      throw new WitnessError(`the replay does not end on foothold ${standing.runs[run]?.id}`);
+    }
+  }
+  return replay;
 }

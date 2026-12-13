@@ -4,6 +4,7 @@ import { fx, toPxFloor } from '../fx/fx';
 import type {
   BehaviorAction,
   BehaviorCondition,
+  CombatRules,
   EnemyDef,
   HurtRules,
   PackRuntime,
@@ -15,6 +16,7 @@ import { dropFrom } from './drops';
 import { eventConditionHolds, fireEvent } from './events';
 import { bodyRect, type Notice } from './gimmicks';
 import { attackHitbox, type FxRect } from './hitbox';
+import { shoot } from './projectiles';
 
 /**
  * Enemies (ADR-0022): placed again on entering a room, a state machine each (ADR-0005), moved
@@ -65,6 +67,8 @@ export function placeEnemies(world: World, runtime: PackRuntime, roomId: string)
   // does what they dropped (ADR-0024).
   world.effects = [];
   world.drops = [];
+  // Projectiles in flight go too (ADR-0026).
+  world.projectiles = [];
   for (const p of runtime.rooms[roomId]?.enemies ?? []) {
     const def = runtime.enemies?.[p.enemyId];
     if (def === undefined) throw new RangeError(`enemy "${p.enemyId}" is not defined`);
@@ -241,6 +245,12 @@ function act(
     case 'emit':
       if (world.tick === e.stateSince) fireEvent(world, runtime, a.event, notices);
       return;
+    case 'shootEvery': {
+      const elapsed = world.tick - e.stateSince;
+      if (elapsed > 0 && elapsed % a.ticks === 0)
+        shoot(world, runtime, e, a, enemyRect(world, e.id));
+      return;
+    }
   }
 }
 
@@ -380,16 +390,39 @@ export function combatStep(world: World, runtime: PackRuntime): void {
   if (t < c.invulnUntilTick) return;
   const toucher = world.enemies.find((e) => overlaps(body, enemyRect(world, e.id)));
   if (toucher === undefined) return;
+  hurtBody(
+    world,
+    rules,
+    defOf(runtime, toucher).damage,
+    centerX(enemyRect(world, toucher.id)),
+    -toucher.facing,
+  );
+}
+
+/**
+ * The active character is hit (ADR-0022), by an enemy or a projectile (ADR-0026): HP down,
+ * knocked away from `fromX` (Fx; `sameX` when straight above or below), stunned, then unhurt for
+ * a while.
+ */
+export function hurtBody(
+  world: World,
+  rules: CombatRules,
+  damage: number,
+  fromX: number,
+  sameX: number,
+): void {
+  const t = world.tick;
+  const c = world.controller;
   const party = world.party;
   if (party.hp.length > 0) {
     const i = party.activeIndex;
-    party.hp[i] = Math.max(0, (party.hp[i] as number) - defOf(runtime, toucher).damage);
+    party.hp[i] = Math.max(0, (party.hp[i] as number) - damage);
   }
   c.invulnUntilTick = t + rules.player.invulnTicks;
   c.hurtUntilTick = t + rules.player.stunTicks;
   c.climbing = false;
-  const away = centerX(body) - centerX(enemyRect(world, toucher.id));
-  const dir = away === 0 ? -toucher.facing : away < 0 ? -1 : 1;
+  const away = centerX(bodyRect(world)) - fromX;
+  const dir = away === 0 ? sameX : away < 0 ? -1 : 1;
   knock(world, world.party.entityId, dir, rules.player, true);
 }
 

@@ -14,6 +14,7 @@ import type {
   EnemyPlacement,
   ExitDef,
   PackRuntime,
+  ProjectileDef,
   RoomData,
 } from '../runtime/pack';
 import {
@@ -751,5 +752,174 @@ describe('drops (ADR-0024)', () => {
     expect(world.drops).toEqual([]);
     // Rolled all the same: the generator moved.
     expect(world.rng).not.toBe(rng);
+  });
+});
+
+// ---- ADR-0026 (M3-4c): projectiles ----
+
+describe('projectiles (ADR-0026)', () => {
+  const SPORE: ProjectileDef = {
+    id: 'spore',
+    speed: fromPx(1),
+    damage: 2,
+    box: { w: fromPx(4), h: fromPx(4) },
+    lifetimeTicks: 300,
+    sprite: {
+      atlas: 'p',
+      frames: [
+        { frame: 'p0', ticks: 3 },
+        { frame: 'p1', ticks: 3 },
+      ],
+    },
+  };
+  const EVERY = 20;
+  const shooter = (direction: 'facing' | 'player'): EnemyDef['behavior'] =>
+    behaviorOf({
+      fire: {
+        actions: [{ type: 'shootEvery', ticks: EVERY, projectile: 'spore', direction }],
+        transitions: [],
+      },
+    });
+  const withShooter = (
+    place: EnemyPlacement,
+    direction: 'facing' | 'player' = 'facing',
+    projectile: Partial<ProjectileDef> = {},
+  ): PackRuntime => ({
+    ...runtimeOf([place], { enemy: { behavior: shooter(direction) } }),
+    projectiles: { spore: { ...SPORE, ...projectile } },
+  });
+  const velocity = (world: World) => {
+    const p = world.projectiles[0];
+    return p === undefined ? undefined : [p.vx, p.vy];
+  };
+
+  it('shoots every `ticks` of its state, from the middle of its box, ahead of it', () => {
+    const runtime = withShooter(at(20, -1));
+    const world = start(runtime);
+    world.controller.invulnUntilTick = 10_000;
+    run(world, runtime, idle(EVERY));
+    expect(world.projectiles).toEqual([]);
+    run(world, runtime, idle(1));
+    expect(world.projectiles).toHaveLength(1);
+    const p = world.projectiles[0] as { x: number; y: number; vx: number; bornTick: number };
+    const box = BEETLE.collider;
+    // Shot this tick, then moved once.
+    expect(p.x).toBe(colX(20) + box.ox + (box.w >> 1) - SPORE.speed);
+    expect(p.y).toBe(feetY + box.oy + (box.h >> 1));
+    expect(velocity(world)).toEqual([-SPORE.speed, 0]);
+    run(world, runtime, idle(EVERY));
+    expect(world.projectiles.map((q) => q.seq)).toEqual([0, 1]);
+  });
+
+  it('aims at the player in eight directions, the diagonals at speed / sqrt 2', () => {
+    const aim = (bodyCol: number, bodyRow: number) => {
+      const runtime = withShooter(at(14, -1, fromPx(4 * T)), 'player');
+      const { fall: _fall, ...still } = { ...BEETLE, behavior: shooter('player') };
+      const flier: PackRuntime = { ...runtime, enemies: { beetle: still } };
+      const world = start(flier);
+      world.controller.invulnUntilTick = 10_000;
+      const s = world.entities;
+      const slot = s.slotOf(world.party.entityId);
+      // Hold the body in place (no gravity effect between ticks matters for the aim).
+      for (let i = 0; i <= EVERY; i++) {
+        s.x[slot] = colX(bodyCol);
+        s.y[slot] = fromPx(bodyRow * T);
+        s.vy[slot] = 0;
+        step(world, script().build(1)[0] as InputFrame, flier);
+      }
+      return velocity(world);
+    };
+    const d = Math.trunc((SPORE.speed * 181) / 256);
+    // Level with it on the left: straight left.
+    expect(aim(4, 4)).toEqual([-SPORE.speed, 0]);
+    // Up and to the left at about 45 degrees: diagonal.
+    expect(aim(11, 1)).toEqual([-d, -d]);
+    // Right below it: straight down.
+    expect(aim(14, 6)).toEqual([0, SPORE.speed]);
+  });
+
+  it('hits the body like an enemy, and passes through while the body cannot be hurt', () => {
+    const runtime = withShooter(at(8, -1));
+    const world = start(runtime);
+    const full = world.party.hp[0] as number;
+    let hitAt = -1;
+    for (let i = 0; i < 200 && hitAt < 0; i++) {
+      run(world, runtime, idle(1));
+      if ((world.party.hp[0] as number) < full) hitAt = world.tick;
+    }
+    expect(world.party.hp[0]).toBe(full - SPORE.damage);
+    expect(world.controller.invulnUntilTick).toBe(hitAt - 1 + COMBAT.player.invulnTicks);
+    expect(world.projectiles.filter((p) => p.seq === 0)).toEqual([]);
+    // The next ones fly through while it blinks.
+    const blinking = world.party.hp[0];
+    world.entities.x[world.entities.slotOf(world.party.entityId)] = colX(3);
+    run(world, runtime, idle(COMBAT.player.invulnTicks - 2));
+    expect(world.party.hp[0]).toBe(blinking);
+  });
+
+  it('is gone on a wall, not when flying along a floor, and when the sword touches it', () => {
+    // From near the left wall, ahead to the left: gone after reaching it.
+    const runtime = withShooter(at(3, -1), 'facing');
+    const world = start(runtime);
+    world.entities.x[world.entities.slotOf(world.party.entityId)] = colX(W - 4);
+    run(world, runtime, idle(EVERY + 1));
+    expect(world.projectiles).toHaveLength(1);
+    // About two and a half tiles to the wall at one px a tick: gone within 40 ticks.
+    run(world, runtime, idle(40));
+    expect(world.projectiles.some((p) => p.seq === 0)).toBe(false);
+
+    // A low projectile whose box rests on the floor flies on.
+    const low = withShooter(at(20, -1), 'facing', { box: { w: fromPx(4), h: fromPx(4) } });
+    const lowWorld = start(low);
+    lowWorld.controller.invulnUntilTick = 10_000;
+    run(lowWorld, low, idle(EVERY + 1));
+    const p = lowWorld.projectiles[0] as { y: number };
+    p.y = feetY - fromPx(2);
+    run(lowWorld, low, idle(5));
+    expect(lowWorld.projectiles).toHaveLength(1);
+
+    // The sword clears one in front of the body.
+    const swing = withShooter(at(7, -1));
+    const sw = start(swing);
+    sw.controller.facing = 1;
+    run(sw, swing, idle(EVERY + 1));
+    const q = sw.projectiles[0] as { x: number };
+    const body = sw.entities.x[sw.entities.slotOf(sw.party.entityId)] as number;
+    q.x = body + fromPx(15);
+    run(sw, swing, script().tap('attack').build(4));
+    expect(sw.projectiles).toEqual([]);
+    expect(sw.party.hp[0]).toBe(FENCER.hp?.max);
+  });
+
+  it('goes after its lifetime and on entering a room; is in the hash', () => {
+    const short = withShooter(at(20, -1, fromPx(4 * T)), 'facing', { lifetimeTicks: 10, speed: 0 });
+    const world = start(short);
+    run(world, short, idle(EVERY + 1));
+    expect(world.projectiles).toHaveLength(1);
+    const copy = cloneWorld(world);
+    (copy.projectiles[0] as { x: number }).x += 1;
+    expect(hashWorld(copy)).not.toEqual(hashWorld(world));
+    run(world, short, idle(9));
+    expect(world.projectiles).toEqual([]);
+
+    const runtime = withShooter(at(20, -1));
+    const again = start(runtime);
+    run(again, runtime, idle(EVERY + 1));
+    expect(again.projectiles).toHaveLength(1);
+    again.party.hp = [0];
+    run(again, runtime, idle(1));
+    expect(again.projectiles).toEqual([]);
+  });
+
+  it('draws its frames in a loop from the tick it was shot, flipped when going left', () => {
+    const runtime = withShooter(at(20, -1));
+    const world = start(runtime);
+    world.controller.invulnUntilTick = 10_000;
+    run(world, runtime, idle(EVERY));
+    const frames = run(world, runtime, idle(8)).map(
+      (o) => o.render.sprites.find((sp) => sp.atlas === 'p') as { frame: string; flipX: boolean },
+    );
+    expect(frames.map((f) => f.frame)).toEqual(['p0', 'p0', 'p0', 'p1', 'p1', 'p1', 'p0', 'p0']);
+    expect(frames.every((f) => f.flipX)).toBe(true);
   });
 });

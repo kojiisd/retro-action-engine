@@ -257,6 +257,168 @@
           }
         }
       }
+    },
+    {
+      "id": "turret",
+      "hp": 3,
+      "damage": 20,
+      "collider": {
+        "w": 12,
+        "h": 12,
+        "ox": -6,
+        "oy": -12
+      },
+      "sprite": {
+        "atlas": "enemies",
+        "animations": {
+          "idle": {
+            "frames": [
+              {
+                "frame": "turret/idle",
+                "ticks": 60
+              }
+            ],
+            "loop": true
+          },
+          "shoot": {
+            "frames": [
+              {
+                "frame": "turret/shoot",
+                "ticks": 60
+              }
+            ],
+            "loop": true
+          }
+        }
+      },
+      "fall": {
+        "gravity": 0.25,
+        "maxFallSpeed": 4
+      },
+      "defeatEffect": {
+        "atlas": "effects",
+        "frames": [
+          {
+            "frame": "poof/0",
+            "ticks": 3
+          },
+          {
+            "frame": "poof/1",
+            "ticks": 4
+          },
+          {
+            "frame": "poof/2",
+            "ticks": 4
+          },
+          {
+            "frame": "poof/3",
+            "ticks": 4
+          }
+        ]
+      },
+      "drops": [
+        {
+          "itemId": "heart",
+          "chance": 0.5
+        }
+      ],
+      "behavior": {
+        "initial": "watch",
+        "states": {
+          "watch": {
+            "actions": [
+              {
+                "type": "setAnim",
+                "name": "idle"
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "playerWithin",
+                  "px": 160
+                },
+                "to": "aim"
+              }
+            ]
+          },
+          "aim": {
+            "actions": [
+              {
+                "type": "setAnim",
+                "name": "idle"
+              },
+              {
+                "type": "faceTarget"
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "playerBeyond",
+                  "px": 160
+                },
+                "to": "watch"
+              },
+              {
+                "when": {
+                  "type": "timer",
+                  "ticks": 84
+                },
+                "to": "fire"
+              }
+            ]
+          },
+          "fire": {
+            "actions": [
+              {
+                "type": "setAnim",
+                "name": "shoot"
+              },
+              {
+                "type": "shootEvery",
+                "ticks": 6,
+                "projectile": "orb",
+                "direction": "facing"
+              }
+            ],
+            "transitions": [
+              {
+                "when": {
+                  "type": "timer",
+                  "ticks": 12
+                },
+                "to": "aim"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "projectiles": [
+    {
+      "id": "orb",
+      "speed": 1.25,
+      "damage": 15,
+      "box": {
+        "w": 6,
+        "h": 6
+      },
+      "lifetimeTicks": 240,
+      "sprite": {
+        "atlas": "effects",
+        "frames": [
+          {
+            "frame": "orb/0",
+            "ticks": 6
+          },
+          {
+            "frame": "orb/1",
+            "ticks": 6
+          }
+        ]
+      }
     }
   ]
 }

@@ -5,6 +5,7 @@ import type {
   CombatRules,
   DropRules,
   EnemyDef,
+  ProjectileDef,
 } from '@retro-action-engine/core';
 import type { z } from 'zod';
 import { toFx } from './convert';
@@ -16,7 +17,7 @@ type Raw = Record<string, unknown> & { type: string };
 type Where = ReadonlyArray<string | number>;
 
 /** Steps that come later: shooting comes with M3-4c (ADR-0024). */
-const LATER_ACTIONS = ['shootEvery'];
+const LATER_ACTIONS: readonly string[] = [];
 
 interface Context {
   readonly file: string;
@@ -26,6 +27,8 @@ interface Context {
   readonly events: ReadonlySet<string>;
   /** Ids in `items.json`. */
   readonly items: ReadonlySet<string>;
+  /** Ids in the file's `projectiles` (ADR-0026). */
+  readonly projectiles: ReadonlySet<string>;
 }
 
 /** A number field of a step: `kind` px (a distance or a speed) or a whole count. */
@@ -126,6 +129,35 @@ function action(
       return amplitude === undefined || periodTicks === undefined || !tableOk
         ? undefined
         : { type: 'sineFloat', amplitude: toFx(amplitude), periodTicks, table: table as number[] };
+    }
+    case 'shootEvery': {
+      const ticks = field(raw, 'ticks', 'period', where, ctx);
+      const projectile = raw.projectile;
+      const direction = raw.direction;
+      const known = typeof projectile === 'string' && ctx.projectiles.has(projectile);
+      if (!known) {
+        ctx.issues.error(
+          ctx.file,
+          [...where, 'projectile'],
+          `projectile "${String(projectile)}" is not in projectiles`,
+        );
+      }
+      const aimed = direction === 'facing' || direction === 'player';
+      if (!aimed) {
+        ctx.issues.error(
+          ctx.file,
+          [...where, 'direction'],
+          'direction must be "facing" or "player"',
+        );
+      }
+      return ticks === undefined || !known || !aimed
+        ? undefined
+        : {
+            type: 'shootEvery',
+            ticks,
+            projectile: projectile as string,
+            direction: direction as 'facing' | 'player',
+          };
     }
     case 'emit': {
       const event = raw.event;
@@ -270,7 +302,11 @@ export function convertEnemies(
   file: string,
   frameOf: Context['frameOf'],
   issues: IssueList,
-  known: { readonly events: ReadonlySet<string>; readonly items: ReadonlySet<string> },
+  known: {
+    readonly events: ReadonlySet<string>;
+    readonly items: ReadonlySet<string>;
+    readonly projectiles: ReadonlySet<string>;
+  },
 ): Record<string, EnemyDef> {
   const ctx: Context = { file, issues, frameOf, ...known };
   const out: Record<string, EnemyDef> = {};
@@ -369,6 +405,52 @@ export function convertEnemies(
               frames: e.defeatEffect.frames.map((f) => ({ frame: f.frame, ticks: f.ticks })),
             },
           }),
+    };
+  });
+  return out;
+}
+
+/** The file's `projectiles` as core reads them (ADR-0026): px to Fx, frames checked. */
+export function convertProjectiles(
+  raw: NonNullable<z.infer<typeof enemiesSchema>['projectiles']>,
+  file: string,
+  frameOf: Context['frameOf'],
+  issues: IssueList,
+): Record<string, ProjectileDef> {
+  const out: Record<string, ProjectileDef> = {};
+  raw.forEach((p, i) => {
+    const where = ['projectiles', i];
+    if (out[p.id] !== undefined) {
+      issues.error(file, [...where, 'id'], `projectile "${p.id}" is defined twice`);
+    }
+    const frames = frameOf(p.sprite.atlas);
+    if (frames === undefined) {
+      issues.error(
+        file,
+        [...where, 'sprite', 'atlas'],
+        `atlas "${p.sprite.atlas}" is not listed in pack.json files.atlases`,
+      );
+    } else {
+      p.sprite.frames.forEach((f, fi) => {
+        if (!frames.has(f.frame)) {
+          issues.error(
+            file,
+            [...where, 'sprite', 'frames', fi, 'frame'],
+            `frame "${f.frame}" is not in atlas "${p.sprite.atlas}"`,
+          );
+        }
+      });
+    }
+    out[p.id] = {
+      id: p.id,
+      speed: toFx(p.speed),
+      damage: p.damage,
+      box: { w: toFx(p.box.w), h: toFx(p.box.h) },
+      lifetimeTicks: p.lifetimeTicks,
+      sprite: {
+        atlas: p.sprite.atlas,
+        frames: p.sprite.frames.map((f) => ({ frame: f.frame, ticks: f.ticks })),
+      },
     };
   });
   return out;

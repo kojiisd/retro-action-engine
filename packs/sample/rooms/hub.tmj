@@ -11,7 +11,7 @@
   "tilewidth": 16,
   "tileheight": 16,
   "nextlayerid": 5,
-  "nextobjectid": 21,
+  "nextobjectid": 22,
   "tilesets": [
     {
       "firstgid": 1,
@@ -322,6 +322,29 @@
               "name": "enemyId",
               "type": "string",
               "value": "bat"
+            }
+          ]
+        },
+        {
+          "id": 21,
+          "name": "turret",
+          "type": "enemy",
+          "x": 1176,
+          "y": 288,
+          "width": 16,
+          "height": 16,
+          "rotation": 0,
+          "visible": true,
+          "properties": [
+            {
+              "name": "enemyId",
+              "type": "string",
+              "value": "turret"
+            },
+            {
+              "name": "facing",
+              "type": "string",
+              "value": "left"
             }
           ]
         }

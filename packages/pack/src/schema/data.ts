@@ -180,6 +180,22 @@ export const enemiesSchema = z.object({
         .optional(),
     }),
   ),
+  // Projectiles enemies shoot (ADR-0026).
+  projectiles: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]+$/, 'use lowercase letters, digits and "-"'),
+        speed: px.nonnegative(),
+        damage: z.int().nonnegative(),
+        box: z.object({ w: px.positive(), h: px.positive() }),
+        lifetimeTicks: z.int().positive(),
+        sprite: z.object({
+          atlas: name,
+          frames: z.array(z.object({ frame: name, ticks: z.int().positive() })).min(1),
+        }),
+      }),
+    )
+    .optional(),
 });
 
 /** `items.json` (docs/pack-spec.md 4.3, ADR-0021). `effect` is refused by the loader (later). */

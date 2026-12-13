@@ -8,6 +8,7 @@ import { defOf, enemyRect, pxRect } from './enemies';
 import { gimmickShown } from './gimmicks';
 import { attackHitbox } from './hitbox';
 import { activeCharacter } from './party';
+import { projectileSprites } from './projectiles';
 
 /**
  * One sprite to draw (docs/architecture.md 6). Integers and strings only, in a new object every
@@ -261,6 +262,8 @@ function enemyOutput(
       teleported,
     });
   }
+  // Projectiles in flight, after the drops (ADR-0026).
+  sprites.push(...projectileSprites(world, runtime, teleported));
   return { sprites, colliders };
 }
 

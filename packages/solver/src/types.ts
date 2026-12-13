@@ -26,7 +26,11 @@ export type MacroKind =
   | 'walkOffJump'
   | 'drop'
   | 'switch'
-  | 'up';
+  | 'up'
+  | 'swing'
+  | 'grab'
+  | 'climb'
+  | 'letGo';
 
 /**
  * A run of adjacent tiles to stand on. Columns are inclusive. For one character, the tiles it
@@ -202,7 +206,7 @@ export interface WorldOptions extends SolverOptions {
 
 /** A foothold of a room over the whole game (ADR-0029). */
 export interface PlaceReport extends Foothold {
-  /** `unreached` means "no path found" (A-3a proves nothing impossible). */
+  /** `unreached` means "no path found" (nothing is proven impossible before A-3c). */
   readonly status: 'reached' | 'unreached';
   /** Reached only: a verified replay from the start of the game that ends standing on it. */
   readonly witness?: Witness;
@@ -252,7 +256,7 @@ export interface WorldReport {
   readonly complete: boolean;
   /** Every room of the pack, in id order. */
   readonly rooms: readonly RoomReach[];
-  /** The stages in the order they were found (breadth-first). */
+  /** The stages solved, in the order they were solved (novelty first, ADR-0029). */
   readonly stages: readonly StageReport[];
   readonly limits: SolveReport['limits'] & { readonly maxStages: number };
   readonly stats: {

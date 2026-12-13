@@ -8,7 +8,7 @@ export {
   type Rise,
 } from './probe';
 export { ProofError, solveRoom } from './solve';
-export { solveWorld } from './solve-world';
+export { solveWorld, withoutEnemies } from './solve-world';
 export type {
   Blocker,
   EstimatedBlocker,

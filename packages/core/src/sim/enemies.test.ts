@@ -25,7 +25,7 @@ import {
   TEST_TILE_CLASSES,
   WALKER,
 } from '../test-support';
-import { NEVER, type World } from '../world/world';
+import { cloneWorld, NEVER, type World } from '../world/world';
 import { createWorld, type StepOutput, step } from './sim';
 
 const T = 16;
@@ -445,5 +445,311 @@ describe('determinism (ADR-0022)', () => {
     const b = start(runtime);
     (b.enemies[0] as { hp: number }).hp = 1;
     expect(hashWorld(a)).not.toEqual(hashWorld(b));
+  });
+});
+
+// ---- ADR-0024 (M3-4b): the remaining steps, the flag condition, named events and drops ----
+
+const behaviorOf = (
+  states: EnemyDef['behavior']['states'],
+  initial = Object.keys(states)[0] as string,
+): EnemyDef['behavior'] => ({ initial, states });
+const enemyY = (world: World, i = 0) => {
+  const e = world.enemies[i];
+  return e === undefined ? undefined : (world.entities.y[world.entities.slotOf(e.id)] as number);
+};
+/** Steps one tick at a time, recording the first enemy's feet after each. */
+const trackY = (world: World, runtime: PackRuntime, n: number): number[] =>
+  idle(n).map((frame) => {
+    step(world, frame, runtime);
+    return enemyY(world) as number;
+  });
+
+describe('more enemy steps (ADR-0024)', () => {
+  it('flee: moves away from the player within range, and stands still beyond it', () => {
+    const flee = behaviorOf({
+      run: { actions: [{ type: 'flee', speed: fromPx(1), range: 64 }], transitions: [] },
+    });
+    const near = runtimeOf([at(6, -1)], { enemy: { behavior: flee } });
+    const world = start(near);
+    const x0 = enemyX(world) as number;
+    run(world, near, idle(10));
+    expect(world.enemies[0]?.facing).toBe(1);
+    expect(enemyX(world)).toBe(x0 + 10 * fromPx(1));
+
+    const far = runtimeOf([at(W - 4, -1)], { enemy: { behavior: flee } });
+    const still = start(far);
+    const x1 = enemyX(still);
+    run(still, far, idle(10));
+    expect(enemyX(still)).toBe(x1);
+  });
+
+  it('jumpEvery: jumps from the ground every `ticks` of its state, not on entering it', () => {
+    // Longer than the time in the air (about 2 * velocity / gravity = 24 ticks).
+    const ticks = 40;
+    const hop = behaviorOf({
+      hop: { actions: [{ type: 'jumpEvery', ticks, velocity: fromPx(3) }], transitions: [] },
+    });
+    const runtime = runtimeOf([at(20)], { enemy: { behavior: hop } });
+    const world = start(runtime);
+    const ys = trackY(world, runtime, ticks * 3);
+    // On the floor until the tick `ticks`, in the air right after.
+    expect(ys.slice(0, ticks)).toEqual(Array.from({ length: ticks }, () => feetY));
+    expect(ys[ticks]).toBeLessThan(feetY);
+    // Up and down again within the next period, and up once more on the next multiple.
+    const landed = ys.indexOf(feetY, ticks);
+    expect(landed).toBeGreaterThan(ticks);
+    expect(landed).toBeLessThan(2 * ticks);
+    expect(ys[2 * ticks]).toBeLessThan(feetY);
+  });
+
+  it('bounce: leaves the ground on every landing', () => {
+    const bouncy = behaviorOf({
+      boing: { actions: [{ type: 'bounce', velocity: fromPx(2) }], transitions: [] },
+    });
+    const runtime = runtimeOf([at(20)], { enemy: { behavior: bouncy } });
+    const world = start(runtime);
+    const ys = trackY(world, runtime, 120);
+    // On the floor again and again, never for more than two ticks running (a landing that
+    // ends exactly on the floor is seen as grounded one tick later).
+    let run = 0;
+    let longest = 0;
+    let landings = 0;
+    for (const y of ys) {
+      run = y === feetY ? run + 1 : 0;
+      if (run === 1) landings++;
+      longest = Math.max(longest, run);
+    }
+    expect(landings).toBeGreaterThan(3);
+    expect(longest).toBeLessThanOrEqual(2);
+  });
+
+  it('sineFloat: follows the table, one period at a time, without drifting', () => {
+    const table = [0, 181, 256, 181, 0, -181, -256, -181];
+    const periodTicks = 32;
+    const amplitude = fromPx(8);
+    const float = behaviorOf({
+      hover: {
+        actions: [{ type: 'sineFloat', amplitude, periodTicks, table }],
+        transitions: [],
+      },
+    });
+    const { fall: _fall, ...flier } = { ...BEETLE, behavior: float };
+    const midY = fromPx(4 * T);
+    const base = runtimeOf([at(20, -1, midY)]);
+    const runtime: PackRuntime = { ...base, enemies: { beetle: flier } };
+    const world = start(runtime);
+    // The offset at phase k, from the table: amplitude * value / 256.
+    const offset = (k: number) =>
+      (amplitude * (table[Math.floor((k * table.length) / periodTicks)] as number)) / 256;
+    const ys = trackY(world, runtime, periodTicks * 3);
+    ys.forEach((y, i) => {
+      expect(y).toBe(midY + offset((i + 1) % periodTicks) - offset(0));
+    });
+    expect(ys[periodTicks - 1]).toBe(midY);
+    expect(Math.min(...ys)).toBe(midY - amplitude);
+    expect(Math.max(...ys)).toBe(midY + amplitude);
+  });
+
+  it('chase on both axes: a flier comes down to the player as well as across, and bobs on top', () => {
+    const speed = pxToFx(0.5);
+    const table = [0, 256, 0, -256];
+    const flyAt = (actions: EnemyDef['behavior']['states'][string]['actions']) => {
+      const { fall: _fall, ...flier } = {
+        ...BEETLE,
+        behavior: behaviorOf({ fly: { actions, transitions: [] } }),
+      };
+      const base = runtimeOf([at(8, -1, fromPx(3 * T))]);
+      return { ...base, enemies: { beetle: flier } } as PackRuntime;
+    };
+    const plain = flyAt([{ type: 'chase', speed, range: 400, axis: 'both' }]);
+    const world = start(plain);
+    world.controller.invulnUntilTick = 10_000;
+    const x0 = enemyX(world) as number;
+    const y0 = enemyY(world) as number;
+    run(world, plain, idle(8));
+    expect(enemyX(world)).toBe(x0 - 8 * speed);
+    expect(enemyY(world)).toBe(y0 + 8 * speed);
+
+    // `sineFloat` adds its bob to the chase: after one period only the chase is left.
+    const periodTicks = 8;
+    const bobbing = flyAt([
+      { type: 'chase', speed, range: 400, axis: 'both' },
+      { type: 'sineFloat', amplitude: fromPx(4), periodTicks, table },
+    ]);
+    const both = start(bobbing);
+    both.controller.invulnUntilTick = 10_000;
+    const ys = trackY(both, bobbing, periodTicks);
+    expect(ys[periodTicks - 1]).toBe(y0 + periodTicks * speed);
+    expect(new Set(ys.map((y, i) => y - y0 - (i + 1) * speed)).size).toBeGreaterThan(1);
+  });
+
+  it('emit: fires the named event once, on entering the state; flag: moves on a flag', () => {
+    const emitter = behaviorOf({
+      sleep: {
+        actions: [{ type: 'idle' }],
+        transitions: [{ when: { type: 'flag', key: 'alarm', equals: true }, to: 'awake' }],
+      },
+      awake: { actions: [{ type: 'emit', event: 'woke' }], transitions: [] },
+    });
+    const base = runtimeOf([at(20)], { enemy: { behavior: emitter } });
+    const runtime: PackRuntime = {
+      ...base,
+      items: { gem: { id: 'gem', kind: 'key', stack: 9 } },
+      events: {
+        woke: { conditions: [], actions: [{ setFlag: 'woke' }, { giveItem: 'gem' }] },
+        unused: { conditions: [], actions: [{ setFlag: 'never' }] },
+      },
+    };
+    const world = start(runtime);
+    run(world, runtime, idle(10));
+    expect(world.enemies[0]?.state).toBe('sleep');
+    world.flags.alarm = true;
+    const outs = run(world, runtime, idle(30));
+    expect(world.enemies[0]?.state).toBe('awake');
+    expect(world.flags.woke).toBe(true);
+    expect(world.flags.never).toBeUndefined();
+    expect(world.inventory.gem).toBe(1);
+    expect(outs.flatMap((o) => o.notices)).toEqual([{ kind: 'pickup', itemId: 'gem', count: 1 }]);
+  });
+});
+
+describe('drops (ADR-0024)', () => {
+  const stay = behaviorOf({ stay: { actions: [{ type: 'idle' }], transitions: [] } });
+  const DROPS = {
+    gravity: pxToFx(0.25),
+    maxFallSpeed: fromPx(4),
+    box: { w: fromPx(10), h: fromPx(8) },
+    lifetimeTicks: 90,
+    blinkTicks: 30,
+  };
+  const withDrops = (chance: number, item: 'heart' | 'gem' = 'heart'): PackRuntime => {
+    const base = runtimeOf([at(4)], {
+      enemy: { behavior: stay, drops: [{ itemId: item, chance }] },
+    });
+    return {
+      ...base,
+      items: {
+        heart: {
+          id: 'heart',
+          kind: 'consumable',
+          stack: 1,
+          heal: 8,
+          sprite: { atlas: 'i', frame: 'heart' },
+        },
+        gem: { id: 'gem', kind: 'key', stack: 1, sprite: { atlas: 'i', frame: 'gem' } },
+      },
+      rules: { ...base.rules, drops: DROPS },
+    };
+  };
+  /** Beats the first enemy where it stands with swings (the body cannot be hurt meanwhile). */
+  const beat = (world: World, runtime: PackRuntime) => {
+    world.controller.invulnUntilTick = world.tick + 10_000;
+    const slot = () => world.entities.slotOf((world.enemies[0] as { id: number }).id);
+    const x0 = world.entities.x[slot()] as number;
+    while (world.enemies.length > 0) {
+      world.entities.x[slot()] = x0;
+      for (const frame of script().tap('attack').build(20)) {
+        step(world, frame, runtime);
+        if (world.enemies.length === 0) break;
+      }
+    }
+  };
+
+  it('a sure drop lands at its feet; picking it up heals the active character up to its maximum', () => {
+    const runtime = withDrops(65536);
+    const world = start(runtime);
+    const x = enemyX(world) as number;
+    world.party.hp = [5];
+    // Keep the body away while it is dropped.
+    const bodySlot = world.entities.slotOf(world.party.entityId);
+    beat(world, runtime);
+    expect(world.drops).toHaveLength(1);
+    expect(world.drops[0]).toMatchObject({ seq: 0, itemId: 'heart', x, y: feetY });
+    expect(world.nextDropSeq).toBe(1);
+    // In the hash (ADR-0002).
+    const other = cloneWorld(world);
+    (other.drops[0] as { vy: number }).vy += 1;
+    expect(hashWorld(other)).not.toEqual(hashWorld(world));
+    // Walk onto it: +8 HP, no notice, gone.
+    world.entities.x[bodySlot] = x;
+    const out = step(world, script().build(1)[0] as InputFrame, runtime);
+    expect(world.party.hp).toEqual([13]);
+    expect(out.notices).toEqual([]);
+    expect(world.drops).toEqual([]);
+    expect(world.inventory).toEqual({});
+
+    // Capped at the maximum.
+    const full = start(runtime);
+    full.party.hp = [18];
+    beat(full, runtime);
+    full.entities.x[full.entities.slotOf(full.party.entityId)] = x;
+    run(full, runtime, idle(1));
+    expect(full.party.hp).toEqual([FENCER.hp?.max]);
+  });
+
+  it('an item without heal goes to the inventory, with a notice', () => {
+    const runtime = withDrops(65536, 'gem');
+    const world = start(runtime);
+    const x = enemyX(world) as number;
+    beat(world, runtime);
+    world.entities.x[world.entities.slotOf(world.party.entityId)] = x;
+    const outs = run(world, runtime, idle(2));
+    expect(world.inventory).toEqual({ gem: 1 });
+    expect(outs.flatMap((o) => o.notices)).toEqual([{ kind: 'pickup', itemId: 'gem', count: 1 }]);
+  });
+
+  it('blinks in its last ticks, goes after its lifetime, and goes when the room is entered', () => {
+    const runtime = withDrops(65536);
+    const world = start(runtime);
+    beat(world, runtime);
+    const shown: boolean[] = [];
+    for (let i = 0; i < DROPS.lifetimeTicks + 5; i++) {
+      const out = step(world, script().build(1)[0] as InputFrame, runtime);
+      const sprite = out.render.sprites.find((s) => s.atlas === 'i');
+      shown.push(sprite === undefined ? false : sprite.visible);
+      if (sprite === undefined) break;
+    }
+    const gone = shown.lastIndexOf(false);
+    // Drawn without a break until its last `blinkTicks`, blinking in them, then gone.
+    const steady = shown.slice(0, DROPS.lifetimeTicks - DROPS.blinkTicks - 1);
+    expect(steady.every((v) => v)).toBe(true);
+    expect(shown.slice(-DROPS.blinkTicks).some((v) => !v)).toBe(true);
+    expect(world.drops).toEqual([]);
+    expect(gone).toBeGreaterThan(DROPS.lifetimeTicks - DROPS.blinkTicks - 2);
+
+    const again = start(runtime);
+    beat(again, runtime);
+    expect(again.drops).toHaveLength(1);
+    again.party.hp = [0];
+    run(again, runtime, idle(1));
+    expect(again.drops).toEqual([]);
+  });
+
+  it('is rolled with World.rng: the same seed gives the same result, chance 0 never drops', () => {
+    const half = withDrops(32768);
+    const outcome = (seed: number) => {
+      const world = createWorld(half, {
+        roomId: 'room',
+        spawnId: 'start',
+        // Spread over the 32 bits: small seeds give small first numbers.
+        seed: Math.imul(seed, 0x9e3779b1) >>> 0,
+        feelProfile: 'retro',
+      });
+      beat(world, half);
+      return world.drops.length;
+    };
+    const results = Array.from({ length: 24 }, (_, i) => outcome(i + 1));
+    expect(results).toContain(0);
+    expect(results).toContain(1);
+    expect(Array.from({ length: 24 }, (_, i) => outcome(i + 1))).toEqual(results);
+
+    const never = withDrops(0);
+    const world = start(never);
+    const rng = world.rng;
+    beat(world, never);
+    expect(world.drops).toEqual([]);
+    // Rolled all the same: the generator moved.
+    expect(world.rng).not.toBe(rng);
   });
 });

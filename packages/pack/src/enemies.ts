@@ -3,32 +3,36 @@ import type {
   BehaviorCondition,
   BehaviorSpec,
   CombatRules,
+  DropRules,
   EnemyDef,
 } from '@retro-action-engine/core';
 import type { z } from 'zod';
 import { toFx } from './convert';
 import type { IssueList } from './errors';
-import type { combatSchema, enemiesSchema } from './schema/data';
+import type { combatSchema, dropRulesSchema, enemiesSchema } from './schema/data';
 
 type RawEnemy = z.infer<typeof enemiesSchema>['enemies'][number];
 type Raw = Record<string, unknown> & { type: string };
 type Where = ReadonlyArray<string | number>;
 
-/** Steps that work as of M3-4a (ADR-0022); the others come with M3-4b. */
-const LATER_ACTIONS = ['flee', 'jumpEvery', 'shootEvery', 'sineFloat', 'bounce', 'emit'];
-const LATER_CONDITIONS = ['flag'];
+/** Steps that come later: shooting comes with M3-4c (ADR-0024). */
+const LATER_ACTIONS = ['shootEvery'];
 
 interface Context {
   readonly file: string;
   readonly issues: IssueList;
   readonly frameOf: (atlas: string) => ReadonlySet<string> | undefined;
+  /** Names in `events.json` (ADR-0024). */
+  readonly events: ReadonlySet<string>;
+  /** Ids in `items.json`. */
+  readonly items: ReadonlySet<string>;
 }
 
 /** A number field of a step: `kind` px (a distance or a speed) or a whole count. */
 function field(
   raw: Raw,
   key: string,
-  kind: 'speed' | 'px' | 'ticks' | 'ratio',
+  kind: 'speed' | 'px' | 'ticks' | 'period' | 'ratio',
   where: Where,
   ctx: Context,
 ): number | undefined {
@@ -38,16 +42,20 @@ function field(
     Number.isFinite(value) &&
     (kind === 'ticks'
       ? Number.isInteger(value) && value >= 0
-      : kind === 'ratio'
-        ? value > 0 && value <= 1
-        : value >= 0);
+      : kind === 'period'
+        ? Number.isInteger(value) && value >= 1
+        : kind === 'ratio'
+          ? value > 0 && value <= 1
+          : value >= 0);
   if (!ok) {
     const what =
       kind === 'ticks'
         ? 'a whole number of ticks'
-        : kind === 'ratio'
-          ? 'a ratio above 0, at most 1'
-          : 'a number of px, 0 or more';
+        : kind === 'period'
+          ? 'a whole number of ticks, 1 or more'
+          : kind === 'ratio'
+            ? 'a ratio above 0, at most 1'
+            : 'a number of px, 0 or more';
     ctx.issues.error(ctx.file, [...where, key], `${key} must be ${what}`);
     return undefined;
   }
@@ -73,9 +81,63 @@ function action(
     case 'chase': {
       const speed = field(raw, 'speed', 'speed', where, ctx);
       const range = field(raw, 'range', 'px', where, ctx);
+      const axis = raw.axis;
+      if (axis !== undefined && axis !== 'x' && axis !== 'both') {
+        ctx.issues.error(ctx.file, [...where, 'axis'], 'axis must be "x" or "both"');
+        return undefined;
+      }
       return speed === undefined || range === undefined
         ? undefined
-        : { type: 'chase', speed: toFx(speed), range };
+        : { type: 'chase', speed: toFx(speed), range, ...(axis === 'both' ? { axis } : {}) };
+    }
+    case 'flee': {
+      const speed = field(raw, 'speed', 'speed', where, ctx);
+      const range = field(raw, 'range', 'px', where, ctx);
+      return speed === undefined || range === undefined
+        ? undefined
+        : { type: 'flee', speed: toFx(speed), range };
+    }
+    case 'jumpEvery': {
+      const ticks = field(raw, 'ticks', 'period', where, ctx);
+      const velocity = field(raw, 'velocity', 'speed', where, ctx);
+      return ticks === undefined || velocity === undefined
+        ? undefined
+        : { type: 'jumpEvery', ticks, velocity: toFx(velocity) };
+    }
+    case 'bounce': {
+      const velocity = field(raw, 'velocity', 'speed', where, ctx);
+      return velocity === undefined ? undefined : { type: 'bounce', velocity: toFx(velocity) };
+    }
+    case 'sineFloat': {
+      const amplitude = field(raw, 'amplitude', 'px', where, ctx);
+      const periodTicks = field(raw, 'periodTicks', 'period', where, ctx);
+      const table = raw.table;
+      const tableOk =
+        Array.isArray(table) &&
+        table.length >= 2 &&
+        table.every((v) => Number.isInteger(v) && v >= -256 && v <= 256);
+      if (!tableOk) {
+        ctx.issues.error(
+          ctx.file,
+          [...where, 'table'],
+          'table must be 2 or more whole numbers from -256 to 256 (one period)',
+        );
+      }
+      return amplitude === undefined || periodTicks === undefined || !tableOk
+        ? undefined
+        : { type: 'sineFloat', amplitude: toFx(amplitude), periodTicks, table: table as number[] };
+    }
+    case 'emit': {
+      const event = raw.event;
+      if (typeof event !== 'string' || !ctx.events.has(event)) {
+        ctx.issues.error(
+          ctx.file,
+          [...where, 'event'],
+          `event "${String(event)}" is not in events.json`,
+        );
+        return undefined;
+      }
+      return { type: 'emit', event };
     }
     case 'setAnim': {
       const name = raw.name;
@@ -94,7 +156,7 @@ function action(
         ctx.file,
         [...where, 'type'],
         LATER_ACTIONS.includes(raw.type)
-          ? `"${raw.type}" is not supported yet (M3-4b)`
+          ? `"${raw.type}" is not supported yet (M3-4c)`
           : `unknown action "${raw.type}"`,
       );
       return undefined;
@@ -122,6 +184,23 @@ function condition(raw: Raw, where: Where, ctx: Context): BehaviorCondition | un
       return ratio === undefined
         ? undefined
         : { type: 'hpBelow', permille: Math.round(ratio * 1000) };
+    }
+    case 'flag': {
+      const key = raw.key;
+      const equals = raw.equals;
+      const keyOk = typeof key === 'string' && key.length > 0;
+      const equalsOk = typeof equals === 'boolean' || Number.isInteger(equals);
+      if (!keyOk) ctx.issues.error(ctx.file, [...where, 'key'], 'key must be a flag name');
+      if (!equalsOk) {
+        ctx.issues.error(
+          ctx.file,
+          [...where, 'equals'],
+          'equals must be true, false or a whole number',
+        );
+      }
+      return keyOk && equalsOk
+        ? { type: 'flag', key: key as string, equals: equals as boolean | number }
+        : undefined;
     }
     case 'not': {
       const inner = raw.condition;
@@ -151,13 +230,7 @@ function condition(raw: Raw, where: Where, ctx: Context): BehaviorCondition | un
       return out.length === list.length ? { type: raw.type, conditions: out } : undefined;
     }
     default:
-      ctx.issues.error(
-        ctx.file,
-        [...where, 'type'],
-        LATER_CONDITIONS.includes(raw.type)
-          ? `"${raw.type}" is not supported yet (M3-4b)`
-          : `unknown condition "${raw.type}"`,
-      );
+      ctx.issues.error(ctx.file, [...where, 'type'], `unknown condition "${raw.type}"`);
       return undefined;
   }
 }
@@ -197,15 +270,19 @@ export function convertEnemies(
   file: string,
   frameOf: Context['frameOf'],
   issues: IssueList,
+  known: { readonly events: ReadonlySet<string>; readonly items: ReadonlySet<string> },
 ): Record<string, EnemyDef> {
-  const ctx: Context = { file, issues, frameOf };
+  const ctx: Context = { file, issues, frameOf, ...known };
   const out: Record<string, EnemyDef> = {};
   raw.forEach((e, i) => {
     const where = ['enemies', i];
     if (out[e.id] !== undefined)
       issues.error(file, [...where, 'id'], `enemy "${e.id}" is defined twice`);
-    if (e.drops !== undefined)
-      issues.error(file, [...where, 'drops'], 'drops are not supported yet (M3-4b)');
+    e.drops?.forEach((d, di) => {
+      if (!known.items.has(d.itemId)) {
+        issues.error(file, [...where, 'drops', di, 'itemId'], `item "${d.itemId}" is not defined`);
+      }
+    });
     const anims = new Set(Object.keys(e.sprite.animations));
     if (!anims.has('idle')) {
       issues.error(file, [...where, 'sprite', 'animations'], 'an "idle" animation is required');
@@ -275,6 +352,15 @@ export function convertEnemies(
       ...(e.fall === undefined
         ? {}
         : { fall: { gravity: toFx(e.fall.gravity), maxFallSpeed: toFx(e.fall.maxFallSpeed) } }),
+      // The chance out of 65536, rounded: core compares whole numbers (ADR-0024).
+      ...(e.drops === undefined
+        ? {}
+        : {
+            drops: e.drops.map((d) => ({
+              itemId: d.itemId,
+              chance: Math.round(d.chance * 65536),
+            })),
+          }),
       ...(e.defeatEffect === undefined
         ? {}
         : {
@@ -286,6 +372,17 @@ export function convertEnemies(
     };
   });
   return out;
+}
+
+/** `rules.drops` as core reads it (ADR-0024): px to Fx. */
+export function convertDropRules(raw: z.infer<typeof dropRulesSchema>): DropRules {
+  return {
+    gravity: toFx(raw.gravity),
+    maxFallSpeed: toFx(raw.maxFallSpeed),
+    box: { w: toFx(raw.box.w), h: toFx(raw.box.h) },
+    lifetimeTicks: raw.lifetimeTicks,
+    blinkTicks: raw.blinkTicks,
+  };
 }
 
 /** `rules.combat` as core reads it: knockback in Fx. */

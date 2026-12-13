@@ -103,6 +103,20 @@ export interface EffectState {
   ticks: number;
 }
 
+/** Something a beaten enemy dropped (ADR-0024): it falls, waits to be picked up, then goes. */
+export interface DropState {
+  /** Running number, from `World.nextDropSeq`. */
+  readonly seq: number;
+  readonly itemId: string;
+  /** Bottom center, Fx. */
+  x: number;
+  y: number;
+  /** Fall speed, Fx per tick. */
+  vy: number;
+  /** The tick it goes away on. */
+  readonly untilTick: number;
+}
+
 /** Animation of the party entity's sprite. Advanced by the `timers` system, one tick at a time. */
 export interface AnimationState {
   /** Animation name in the active character's sprite ('' before the first tick). */
@@ -204,6 +218,10 @@ export interface World {
   effects: EffectState[];
   /** Running number of the next effect. */
   nextEffectSeq: number;
+  /** What beaten enemies dropped, in the order they were dropped (ADR-0024). */
+  drops: DropState[];
+  /** Running number of the next drop. */
+  nextDropSeq: number;
   entities: EntityStore;
 }
 
@@ -263,6 +281,8 @@ export function newWorld(init: WorldInit): World {
     enemies: [],
     effects: [],
     nextEffectSeq: 0,
+    drops: [],
+    nextDropSeq: 0,
     entities: new EntityStore(),
   };
 }
@@ -288,6 +308,8 @@ export function cloneWorld(world: World): World {
     enemies: world.enemies.map((e) => ({ ...e, anim: { ...e.anim } })),
     effects: world.effects.map((e) => ({ ...e })),
     nextEffectSeq: world.nextEffectSeq,
+    drops: world.drops.map((d) => ({ ...d })),
+    nextDropSeq: world.nextDropSeq,
     entities: world.entities.clone(),
   };
 }

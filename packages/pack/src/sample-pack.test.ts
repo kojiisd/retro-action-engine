@@ -544,8 +544,8 @@ describe('packs/sample', () => {
   it('has three beetles in the hub and none in the cellar; two swings beat one (ADR-0022)', () => {
     const T = runtime.tileSize;
     const hub = runtime.rooms.hub;
-    const placed = hub?.enemies ?? [];
-    expect(placed.map((e) => e.enemyId)).toEqual(['beetle', 'beetle', 'beetle']);
+    const placed = (hub?.enemies ?? []).filter((e) => e.enemyId === 'beetle');
+    expect(placed).toHaveLength(3);
     expect(runtime.rooms.cellar?.enemies ?? []).toEqual([]);
     // Two on the floor (bottom row of screens), one on a shelf higher up.
     const floorY = fromPx(((hub?.heightTiles as number) - 1) * T);
@@ -583,6 +583,58 @@ describe('packs/sample', () => {
     expect(puff?.frame).toBe(beetle.defeatEffect?.frames[0]?.frame);
     // The others are the same enemies: nobody went down and brought them back.
     expect(world.enemies.map((e) => e.id)).toEqual(ids.slice(1));
+  });
+
+  it('has two bats in the hub that hang until the body comes near, then fly at it (ADR-0024)', () => {
+    const bats = (runtime.rooms.hub?.enemies ?? []).filter((e) => e.enemyId === 'bat');
+    expect(bats).toHaveLength(2);
+    const bat = runtime.enemies?.bat;
+    const combat = runtime.rules.combat;
+    if (bat === undefined || combat === undefined) throw new Error('no bat or combat');
+    expect(bat.fall).toBeUndefined();
+    expect(Math.ceil(bat.hp / combat.swordDamage)).toBe(1);
+    // Each hangs right under a ceiling: the tile above its picture (one tile high) is solid.
+    const hub = runtime.rooms.hub as NonNullable<PackRuntime['rooms'][string]>;
+    const T = runtime.tileSize;
+    for (const b of bats) {
+      const topPx = Math.floor(b.y / 256) - T;
+      const row = Math.floor((topPx - 1) / T);
+      const col = Math.floor(b.x / 256 / T);
+      const id = hub.collision[row * hub.widthTiles + col] as number;
+      expect(hub.tileClasses[id]?.solid).toBe('full');
+    }
+
+    // Put the body near the first bat (on the floor under it): it wakes, and comes at the body.
+    const world = createWorld(runtime, {
+      ...(runtime.entry as { roomId: string; spawnId: string }),
+      seed: 1,
+      feelProfile: runtime.feelDefault as string,
+    });
+    const first = world.enemies.find((e) => e.enemyId === 'bat') as { id: number; state: string };
+    const s = world.entities;
+    const batSlot = () => s.slotOf(first.id);
+    const y0 = s.y[batSlot()] as number;
+    expect(first.state).toBe('hang');
+    const body = s.slotOf(world.party.entityId);
+    s.x[body] = (s.x[batSlot()] as number) + fromPx(T * 3);
+    s.y[body] = fromPx(((runtime.rooms.hub?.heightTiles as number) - 1) * T);
+    world.controller.invulnUntilTick = world.tick + 10_000;
+    for (let i = 0; i < 90; i++) step(world, script().build(1)[0] as Frames[number], runtime);
+    expect(first.state).toBe('fly');
+    expect(s.y[batSlot()] as number).toBeGreaterThan(y0);
+  });
+
+  it('drops a heart now and then: picking one up gives back some HP (ADR-0024)', () => {
+    const heart = runtime.items?.heart;
+    expect(heart?.heal).toBe(30);
+    for (const id of ['beetle', 'bat']) {
+      expect(runtime.enemies?.[id]?.drops).toEqual([
+        { itemId: 'heart', chance: Math.round(0.3 * 65536) },
+      ]);
+    }
+    expect(runtime.rules.drops?.lifetimeTicks).toBeGreaterThan(
+      runtime.rules.drops?.blinkTicks ?? 0,
+    );
   });
 
   it('hurts and knocks back on touching a beetle, then blinks without harm (ADR-0022)', () => {

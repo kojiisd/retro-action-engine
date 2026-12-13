@@ -190,6 +190,12 @@ export function hashWorld(world: World): WorldHash {
     h.int32(f.seq).string(f.enemyId).int32(f.x).int32(f.y).int32(f.frame).int32(f.ticks);
   }
   h.int32(world.nextEffectSeq);
+  // ADR-0024: what beaten enemies dropped, in order, then the next running number.
+  h.int32(world.drops.length);
+  for (const d of world.drops) {
+    h.int32(d.seq).string(d.itemId).int32(d.x).int32(d.y).int32(d.vy).int32(d.untilTick);
+  }
+  h.int32(world.nextDropSeq);
 
   const store = world.entities;
   h.int32(store.count);

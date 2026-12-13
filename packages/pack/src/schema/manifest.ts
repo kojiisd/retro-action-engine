@@ -30,6 +30,7 @@ export const manifestSchema = z.object({
     enemies: path.optional(),
     items: path.optional(),
     gimmicks: path.optional(),
+    events: path.optional(),
     audio: path.optional(),
     strings: z.record(z.string().min(1), path).optional(),
     ui: path.optional(),

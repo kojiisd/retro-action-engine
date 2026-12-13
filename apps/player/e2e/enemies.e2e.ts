@@ -47,6 +47,7 @@ function fight(runtime: PackRuntime): { file: ReplayFile; hurt: boolean; beaten:
   const s = world.entities;
   const body = s.slotOf(world.party.entityId);
   const first = world.enemies[0]?.id as number;
+  const total = world.enemies.length;
   const alive = () => world.enemies.some((e) => e.id === first);
   const gap = () => Math.abs((s.x[s.slotOf(first)] as number) - (s.x[body] as number));
   const full = world.party.hp[0] as number;
@@ -70,7 +71,8 @@ function fight(runtime: PackRuntime): { file: ReplayFile; hurt: boolean; beaten:
   return {
     file: recorder.toFile(runtime, start),
     hurt: (world.party.hp[world.party.activeIndex] as number) < full,
-    beaten: !alive() && world.enemies.length === 2,
+    // Only that one is gone: nobody went down and brought the others back.
+    beaten: !alive() && world.enemies.length === total - 1,
   };
 }
 

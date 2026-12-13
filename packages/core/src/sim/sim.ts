@@ -8,6 +8,7 @@ import { animationStep, attackTicks } from './anim';
 import { bodyContext } from './blocking';
 import { cameraHoldsSimulation, cameraStep, flipProgress } from './camera';
 import { controllerStep } from './controller';
+import { dropTimerStep, moveDrops, pickupDrops } from './drops';
 import { behaviorStep, combatStep, effectStep, enemyAnimationStep, moveEnemies } from './enemies';
 import { eventStep } from './events';
 import { enterRoom, exitStep, type TransitionView, transitionStep, transitionView } from './exits';
@@ -157,8 +158,11 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
     controllerStep(world, intent, feel, swing);
   }
 
+  // Notices for the app: items picked up (ADR-0021), also through an enemy's `emit` (ADR-0024).
+  const notices: Notice[] = [];
+
   // behavior: the enemies' state machines (ADR-0022).
-  behaviorStep(world, runtime, grid);
+  behaviorStep(world, runtime, grid, notices);
 
   // movement: only the party entity exists as of M1-3.
   const s = world.entities;
@@ -186,14 +190,15 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   s.vy[slot] = body.vy;
 
   moveEnemies(world, runtime, grid);
+  moveDrops(world, runtime, grid);
 
   climbAfterMove(world, runtime, grid);
 
   // interaction: gimmicks (ADR-0021), HP-draining tiles and a character whose HP reached 0
   // (ADR-0016); then the exits, unless the character was just put back (ADR-0018).
-  const notices: Notice[] = [];
   gimmickStep(world, runtime, notices);
   combatStep(world, runtime);
+  pickupDrops(world, runtime, notices);
   const placed = hpStep(world, runtime, roomGrid);
   const entered = !placed && exitStep(world, runtime, roomGrid, intent);
 
@@ -214,6 +219,7 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   animationStep(world, active);
   enemyAnimationStep(world, runtime);
   effectStep(world, runtime);
+  dropTimerStep(world);
 
   world.tick++;
   return output(world, runtime, teleported || placed || entered, notices);

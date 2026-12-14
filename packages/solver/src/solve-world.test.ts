@@ -266,7 +266,23 @@ describe('solveWorld: exits (ADR-0018)', () => {
         b: { ...b, enemies: [{ enemyId: 'blocker', x: 40 * FX_ONE, y: 80 * FX_ONE, facing: -1 }] },
       },
     };
-    expect(JSON.stringify(solveWorld(guarded, from('a')))).toBe(JSON.stringify(report));
+    // The same search and witnesses; only the room with the enemy loses its height proof (A-3c1).
+    const withEnemy = solveWorld(guarded, from('a'));
+    expect(withEnemy.rooms.find((r) => r.roomId === 'b')?.proofs).toEqual({
+      noEntry: false,
+      region: true,
+      height: false,
+      heightOff: 'enemies',
+    });
+    const expected = {
+      ...report,
+      rooms: report.rooms.map((r) =>
+        r.roomId === 'b'
+          ? { ...r, proofs: { noEntry: false, region: true, height: false, heightOff: 'enemies' } }
+          : r,
+      ),
+    };
+    expect(JSON.stringify(withEnemy)).toBe(JSON.stringify(expected));
   });
 
   it('stops at the step limit and says so', () => {

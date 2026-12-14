@@ -62,6 +62,12 @@ export type ProvenBlocker =
   /** The box can never be in the cells above the foothold: walls separate it from the start. */
   | { readonly certainty: 'proven'; readonly reason: 'enclosed' }
   /**
+   * `solveWorld` only (ADR-0029, A-3c1): the party can never be in the foothold's room. No exit
+   * leads there, even with every requirement ignored, and the game does not start or come back
+   * there.
+   */
+  | { readonly certainty: 'proven'; readonly reason: 'noEntry' }
+  /**
    * Above every level the feet can stand on. `riseNeeded` is the rise it would take from the
    * highest of those levels; `riseBound` is the most any input sequence gives (both Fx).
    */
@@ -206,10 +212,37 @@ export interface WorldOptions extends SolverOptions {
 
 /** A foothold of a room over the whole game (ADR-0029). */
 export interface PlaceReport extends Foothold {
-  /** `unreached` means "no path found" (nothing is proven impossible before A-3c). */
+  /** `unreached` means "no path found"; it is impossible only when `blocker` is there. */
   readonly status: 'reached' | 'unreached';
   /** Reached only: a verified replay from the start of the game that ends standing on it. */
   readonly witness?: Witness;
+  /**
+   * Unreached only, and only with a proof (ADR-0029, A-3c1): why no input sequence from the
+   * start of the game gets there, in the game with its enemies as well as without them.
+   */
+  readonly blocker?: ProvenBlocker;
+}
+
+/**
+ * Which proofs `solveWorld` could give in a room (ADR-0029, A-3c1). `noEntry`: the room can
+ * never be entered (every foothold is proven unreachable). Otherwise `region` and `height` tell
+ * which of the two proofs hold, and `regionOff` and `heightOff` why one does not:
+ * - `colliders`: the members' boxes differ.
+ * - `entryBlocked`: a box at one of the room's entries overlaps a wall or a gimmick.
+ * - `wideOnLadder`: the room has a ladder and the box is wider than a tile (grabbing centers the
+ *   box on the ladder without a collision check).
+ * - `noRegion`: no region proof, so no height proof either.
+ * - `enemies`: enemies are placed in the room; their knockback lifts the body (owner's call).
+ * - `media`: the room has medium tiles.
+ * - `edgeEntry`: an `edge` exit leads into the room; the body keeps its speed through it.
+ * - `rules`: no rise bound (feel or ladder values), or party rules the proof does not cover.
+ */
+export interface RoomProofs {
+  readonly noEntry: boolean;
+  readonly region: boolean;
+  readonly height: boolean;
+  readonly regionOff?: 'colliders' | 'entryBlocked' | 'wideOnLadder';
+  readonly heightOff?: 'noRegion' | 'enemies' | 'media' | 'edgeEntry' | 'rules';
 }
 
 /** One room over the whole game (ADR-0029). */
@@ -219,6 +252,8 @@ export interface RoomReach {
   readonly entered: boolean;
   /** Terrain footholds (gimmick walls left out), merged for the party, as in `solveRoom`. */
   readonly footholds: readonly PlaceReport[];
+  /** The proofs of the room (A-3c1). */
+  readonly proofs: RoomProofs;
 }
 
 /**

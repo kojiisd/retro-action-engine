@@ -200,3 +200,124 @@ export function measureHighestJump(
   }
   return { height: bound, hold: best };
 }
+
+/** The probe room with a ladder in every column above the floor (rows 1 to rows - 2). */
+function ladderRoom(runtime: PackRuntime, character: CharacterDef, rows: number): RoomData {
+  const room = openRoom(runtime, character, rows);
+  const collision = new Uint16Array(room.collision);
+  collision.fill(2, room.widthTiles, room.widthTiles * (rows - 1));
+  return {
+    ...room,
+    collision,
+    tileClasses: [...room.tileClasses, { id: 2, solid: 'none', ladder: true }],
+  };
+}
+
+/**
+ * One hop off a ladder (ADR-0019) in the ladder probe room: hold `up` for one tick to grab it,
+ * then let go with a jump, the button held for `hold` ticks counted from the hop. Returns how
+ * far the feet rose above where they were when the hop started, and the ticks until the body
+ * stopped rising. `up` stays up after the grab, so the body does not grab again.
+ */
+function probeHop(
+  runtime: PackRuntime,
+  character: CharacterDef,
+  feelProfileId: string,
+  hold: number,
+): ProbeResult {
+  const jump = actionMask('jump');
+  const up = actionMask('up');
+  for (let rows = 64; rows <= MAX_PROBE_ROWS; rows *= 2) {
+    const probeRuntime: PackRuntime = {
+      ...runtime,
+      rooms: { [PROBE]: ladderRoom(runtime, character, rows) },
+      characters: { ...runtime.characters, [character.id]: character },
+    };
+    const world = createWorld(probeRuntime, {
+      roomId: PROBE,
+      spawnId: 's',
+      party: [character.id],
+      seed: 1,
+      feelProfile: feelProfileId,
+    });
+    const s = world.entities;
+    step(world, { held: up, pressed: up, released: 0 }, probeRuntime);
+    if (!world.controller.climbing) {
+      throw new Error('ladder probe: the body did not grab the ladder');
+    }
+    const startY = s.y[0] as number;
+    const limit = rows * runtime.tileSize * FX_ONE;
+    let minY = startY;
+    let ticks = 0;
+    let hitCeiling = false;
+    for (;;) {
+      const held = ticks < hold ? jump : 0;
+      const frame: InputFrame = {
+        held,
+        pressed: ticks === 0 ? jump : 0,
+        released: ticks === 0 ? up : 0,
+      };
+      step(world, frame, probeRuntime);
+      ticks++;
+      const y = s.y[0] as number;
+      minY = Math.min(minY, y);
+      if (((s.contact[0] as number) & CONTACT_HEAD) !== 0 || startY - y >= limit) {
+        hitCeiling = true;
+        break;
+      }
+      if ((s.vy[0] as number) >= 0) {
+        break;
+      }
+    }
+    if (!hitCeiling) {
+      return { height: startY - minY, ticks };
+    }
+  }
+  return { height: Number.POSITIVE_INFINITY, ticks: MAX_PROBE_ROWS };
+}
+
+/**
+ * An upper bound of the rise of a hop off a ladder (ADR-0029, A-3c1, "はしご"): from where the
+ * feet were when the hop started to the highest point before the body comes down or holds on
+ * again. Undefined when the character cannot hold a ladder (no climbing speed); Infinity when
+ * no bound can be given.
+ *
+ * Why it holds: the hop sets vy to `-climbJumpVelocity` whatever it was, starts a jump that can
+ * no longer be repeated before landing (`jumpedSinceGrounded`), and from then on the body moves
+ * as after any jump (`measureRiseBound`, 1 and 3 to 5): only the tick of the cut matters, and
+ * every cut tick is run here with the real `step`. Holding on again is the ladder rule of the
+ * proof, not part of the hop.
+ *
+ * A climbing speed of a tile per tick or more gives Infinity: the proof needs the feet to stop
+ * at the top of the ladder, and a step that long could pass the top rung in one tick.
+ */
+export function measureHopBound(
+  runtime: PackRuntime,
+  character: CharacterDef,
+  feelProfileId: string,
+): Fx | undefined {
+  const profile = runtime.feel[feelProfileId];
+  if (profile === undefined) {
+    throw new RangeError(`feel profile "${feelProfileId}" is not defined`);
+  }
+  const feel = resolveFeel(profile, character.feelOverrides);
+  const climbSpeed = feel.climbSpeed ?? 0;
+  if (climbSpeed <= 0) {
+    return undefined;
+  }
+  if (
+    climbSpeed >= runtime.tileSize * FX_ONE ||
+    feel.gravity < 0 ||
+    feel.fallGravityScale < 0 ||
+    feel.apexGravityScale < 0 ||
+    feel.maxFallSpeed < 0
+  ) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const full = probeHop(runtime, character, feelProfileId, Number.POSITIVE_INFINITY);
+  let bound = full.height;
+  for (let hold = 0; bound !== Number.POSITIVE_INFINITY && hold <= full.ticks; hold++) {
+    bound = Math.max(bound, probeHop(runtime, character, feelProfileId, hold).height);
+  }
+  return bound;
+}

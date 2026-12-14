@@ -1,4 +1,9 @@
-import { fromPx, type PackRuntime, type StartState } from '@retro-action-engine/core';
+import {
+  type CharacterDef,
+  fromPx,
+  type PackRuntime,
+  type StartState,
+} from '@retro-action-engine/core';
 import { describe, expect, it } from 'vitest';
 import { solveRoom } from './solve';
 import { emptyRows, fill, footholdAt, roomRuntime, START, scopeOf } from './test-support';
@@ -38,5 +43,17 @@ describe('solveRoom: ladders take away the height proofs (ADR-0019)', () => {
     expect(shelf.status).toBe('unreached');
     expect(shelf.blocker?.certainty).not.toBe('proven');
     expect(scope.footholds.some((f) => f.return?.status === 'provenNo')).toBe(false);
+  });
+
+  it('gives no region proof when the box is wider than a tile', () => {
+    // Grabbing centers the box on the ladder without a collision check (ADR-0029, A-3c1).
+    const runtime = shelfRoom(true);
+    const wide = { w: fromPx(20), h: fromPx(14), ox: fromPx(-10), oy: fromPx(-14) };
+    const walker = { ...(runtime.characters.walker as CharacterDef), collider: wide };
+    const scope = scopeOf(
+      solveRoom({ ...runtime, characters: { ...runtime.characters, walker } }, start),
+      'walker',
+    );
+    expect(scope.proofs).toEqual({ region: false, height: false });
   });
 });

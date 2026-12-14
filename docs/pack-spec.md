@@ -671,7 +671,8 @@ Tiled の外部タイルセット形式をそのまま使う。`image` はタイ
 ## 11. ライセンスとクレジット
 
 - リポジトリ同梱のサンプルパックは、コード MIT、素材 CC0。
-- `credits.json` に素材ごとの出所、作者、ライセンス、改変の有無を記録する。`notes`（任意の説明）を付けてよい。
+- `credits.json` に素材ごとの出所、作者、ライセンス、改変の有無を記録する。`path`（`credits.json` からの相対パス）、`author`、`license`、`source` が必須で、`notes`（任意の説明）を付けてよい。
+- パックが使う画像（アトラスの画像、タイルセットの画像、`ui.json` のフォント画像）には、すべて項目が要る。同じパスを 2 度書けない。読み込み時に検査する。`pack-cli validate` は、書いたファイルがパックの中に実在するかも調べる（ADR-0006）。
 
 ```json
 {
@@ -692,7 +693,7 @@ Tiled の外部タイルセット形式をそのまま使う。`image` はタイ
 4. `characters.json` に能力タグとアニメーションを定義する。1 人でもよい。
 5. `rules.json` でパーティ、HP、所持品、切替を選ぶ。
 6. `feel.json` にプロファイルを 1 つ以上書く。
-7. `pnpm pack:validate <dir>`（M4 で `pack-cli validate`）で検証する。
+7. `pnpm pack:validate <dir>`（`pack-cli validate`）で検証する。エディタの補完には `schemas/*.schema.json`（`pnpm schema:emit` で生成）を使う。
 8. `credits.json` を埋める。
 
 ## 13. 付録: サンプルパックの部屋構成（M1〜M3 の題材）

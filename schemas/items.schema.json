@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "key",
+              "consumable",
+              "equipment",
+              "upgrade"
+            ]
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "effect": {},
+          "stack": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sprite": {
+            "type": "object",
+            "properties": {
+              "atlas": {
+                "type": "string",
+                "minLength": 1
+              },
+              "frame": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "atlas",
+              "frame"
+            ]
+          },
+          "revealsMap": {
+            "type": "boolean"
+          },
+          "heal": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "stack",
+          "sprite"
+        ]
+      }
+    }
+  },
+  "required": [
+    "items"
+  ]
+}

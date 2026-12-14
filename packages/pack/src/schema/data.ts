@@ -292,13 +292,15 @@ export const feelSchema = z.object({
 
 const actionId = z.enum(ACTIONS as unknown as [ActionId, ...ActionId[]]);
 const gamepadInput = z.union([
-  z.custom<`button${number}`>((v) => typeof v === 'string' && /^button\d+$/.test(v), {
-    message: 'expected "button<number>"',
-  }),
-  z.custom<`axis${number}+` | `axis${number}-`>(
-    (v) => typeof v === 'string' && /^axis\d+[+-]$/.test(v),
-    { message: 'expected "axis<number>+" or "axis<number>-"' },
-  ),
+  // Plain string checks (not z.custom) so that the JSON Schema keeps the patterns (ADR-0006).
+  z
+    .string()
+    .regex(/^button\d+$/, 'expected "button<number>"')
+    .transform((v) => v as `button${number}`),
+  z
+    .string()
+    .regex(/^axis\d+[+-]$/, 'expected "axis<number>+" or "axis<number>-"')
+    .transform((v) => v as `axis${number}+` | `axis${number}-`),
   z.enum([
     'dpadUp',
     'dpadDown',
@@ -430,4 +432,20 @@ export const uiSchema = z.object({
       background: z.object({ roomId: name, spawnId: name }),
     })
     .optional(),
+});
+
+/**
+ * Where each asset came from (`credits.json`, docs/pack-spec.md 11): one entry per file, with its
+ * author, license and source. Every image the pack uses needs an entry (checked by `loadPack`).
+ */
+export const creditsSchema = z.object({
+  assets: z.array(
+    z.object({
+      path: name,
+      author: name,
+      license: name,
+      source: name,
+      notes: z.string().optional(),
+    }),
+  ),
 });

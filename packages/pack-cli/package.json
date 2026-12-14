@@ -1,0 +1,16 @@
+{
+  "name": "@retro-action-engine/pack-cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@retro-action-engine/core": "workspace:*",
+    "@retro-action-engine/pack": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.3.2"
+  }
+}

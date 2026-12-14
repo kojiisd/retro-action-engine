@@ -1,0 +1,71 @@
+{
+  "files.associations": {
+    "*.tmj": "json"
+  },
+  "json.schemas": [
+    {
+      "fileMatch": ["**/packs/*/pack.json"],
+      "url": "./schemas/pack.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/characters.json"],
+      "url": "./schemas/characters.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/rules.json"],
+      "url": "./schemas/rules.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/feel.json"],
+      "url": "./schemas/feel.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/input.json"],
+      "url": "./schemas/input.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/camera.json"],
+      "url": "./schemas/camera.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/items.json"],
+      "url": "./schemas/items.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/gimmicks.json"],
+      "url": "./schemas/gimmicks.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/enemies.json"],
+      "url": "./schemas/enemies.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/events.json"],
+      "url": "./schemas/events.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/ui.json"],
+      "url": "./schemas/ui.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/data/strings.*.json"],
+      "url": "./schemas/strings.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/atlases/*.json"],
+      "url": "./schemas/atlas.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/tilesets/*.json"],
+      "url": "./schemas/tileset.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/rooms/*.tmj"],
+      "url": "./schemas/map.schema.json"
+    },
+    {
+      "fileMatch": ["**/packs/*/credits.json"],
+      "url": "./schemas/credits.schema.json"
+    }
+  ]
+}

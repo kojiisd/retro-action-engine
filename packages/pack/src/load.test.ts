@@ -69,7 +69,15 @@ function packFiles(): Files {
       licenses: { code: 'MIT', assets: 'CC0-1.0' },
       credits: 'credits.json',
     },
-    'credits.json': { assets: [] },
+    // Every image the tests use has an entry (unused entries are allowed).
+    'credits.json': {
+      assets: [
+        'atlases/people.png',
+        'atlases/objects.png',
+        'tilesets/blocks.png',
+        'ui/font.png',
+      ].map((path) => ({ path, author: 'test', license: 'CC0-1.0', source: 'original' })),
+    },
     'data/characters.json': {
       characters: [
         {
@@ -834,6 +842,49 @@ describe('loadPack errors', () => {
     expect(issues).toContain(
       'atlases/people.json#/meta/image: "https://example.test/people.png" is a URL; only paths inside the pack are allowed',
     );
+  });
+
+  it('checks the names of gamepad inputs', async () => {
+    const files = packFiles();
+    edit(files, 'data/input.json', (i) => {
+      i.gamepad.standard.jump = ['button12', 'axis3-'];
+    });
+    await expect(loadPack(memoryFetch(files), BASE)).resolves.toBeDefined();
+    edit(files, 'data/input.json', (i) => {
+      i.gamepad.standard.jump = ['buttonA'];
+      i.gamepad.standard.left = ['axis1'];
+    });
+    const issues = await issuesOf(files);
+    expect(issues.some((i) => i.startsWith('data/input.json#/gamepad/standard/jump/0:'))).toBe(
+      true,
+    );
+    expect(issues.some((i) => i.startsWith('data/input.json#/gamepad/standard/left/0:'))).toBe(
+      true,
+    );
+  });
+
+  it('needs a credits entry for every image the pack uses', async () => {
+    const files = packFiles();
+    edit(files, 'credits.json', (c) => {
+      c.assets = c.assets.filter((a: Json) => a.path !== 'tilesets/blocks.png');
+      c.assets.push({ ...c.assets[0] });
+      c.assets.push({ ...c.assets[0], path: '../outside.png' });
+    });
+    const issues = await issuesOf(files);
+    expect(issues).toContain(
+      'credits.json#/assets: no entry for "tilesets/blocks.png", which the pack uses',
+    );
+    expect(issues).toContain('credits.json#/assets/3/path: "atlases/people.png" is listed twice');
+    expect(issues).toContain('credits.json#/assets/4/path: "../outside.png" leaves the pack');
+  });
+
+  it('checks the shape of credits entries', async () => {
+    const files = packFiles();
+    edit(files, 'credits.json', (c) => {
+      delete c.assets[1].license;
+    });
+    const issues = await issuesOf(files);
+    expect(issues.some((i) => i.startsWith('credits.json#/assets/1/license:'))).toBe(true);
   });
 
   it('checks references between files', async () => {

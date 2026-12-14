@@ -24,7 +24,7 @@
 
 ## 3. パッケージ構成と依存方向
 
-エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` と、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。`pack-cli` は M4 で `pack` から分離する。
+エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` と、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` だけに依存し、どこからも import されない。
 
 ```mermaid
 graph BT
@@ -38,6 +38,7 @@ graph BT
   gallery["apps/gallery<br/>game list at the site root"]
   solver["@retro-action-engine/solver<br/>reachability analysis (not in the runtime)"]
   sitetools["scripts/site<br/>site.json, site build"]
+  packcli["@retro-action-engine/pack-cli<br/>validate, schema (command line)"]
   phaser[("phaser")]
 
   pack --> core
@@ -52,6 +53,8 @@ graph BT
   player -. "static copy / test fixture" .-> sample
   gallery -- "build config only" --> sitetools
   solver --> core
+  packcli --> core
+  packcli --> pack
 ```
 
 | パッケージ | 依存してよいもの | 依存してはいけないもの | 責務 |
@@ -63,6 +66,7 @@ graph BT
 | `apps/player` | 上記すべて | なし | 配線、設定 UI、PWA、`window.__engine` テストフック、サンプルパックを使う統合テスト |
 | `packs/sample` | なし（データのみ） | コードを置かない | サンプルパック。ワークスペースのパッケージではなく、JSON と画像だけのディレクトリ（M1-5）。`apps/player` のビルドで `dist/packs/sample/` にコピーされ（開発サーバでも同じ URL で配信）、`pack`、`apps/player`、`solver` のテスト fixture になる。データ以外のファイルが無いことは `pack` のテストで検査する。dependency-cruiser の `LAYERS` には含めない |
 | `solver` | `core`（テストファイルだけ `pack` も。サンプルパックを読んで解くため、ADR-0029） | `pack`（テスト以外）、`input`、`renderer-phaser`、DOM。どのパッケージからも import されない | 到達可能性の解析（どの足場に行けるか、どこから戻れないか。部屋 1 つの `solveRoom` と、部屋をまたぐ `solveWorld`）。物理は core の `step` だけを使い、報告する経路は `runReplayHeadless` で検証する。[ADR-0015](decisions/ADR-0015-reachability-solver.md)、[ADR-0029](decisions/ADR-0029-world-solver.md) |
+| `pack-cli` | `core`、`pack`、Node の組み込みモジュール | `input`、`renderer-phaser`、外部ライブラリ。どのパッケージからも import されない | パックのディレクトリの検査（`validate`。`loadPack` と同じ検査に、`credits.json` に書いたファイルの実在を足す）と、ローダーの zod スキーマから JSON Schema を書き出す（`schema`）。Vite の SSR ビルドで 1 本の Node のスクリプトにして動かす（`pnpm pack:validate <dir>`、`pnpm schema:emit`）。[ADR-0006](decisions/ADR-0006-pack-format-and-schema.md) |
 | `apps/gallery` | `scripts/site`（`vite.config.ts` からのみ） | エンジンの全パッケージ | サイトのトップ（`/`）のゲーム一覧。`site.json` からカードを作る。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 | `scripts/site` | なし | エンジンと各アプリ（パッケージ名で呼ぶだけ） | `site.json` の検証と、サイト全体の組み立て（`pnpm site:build`。一覧をルートに、各ゲームを `play/<slug>/` に）。外部ゲーム（別リポジトリがアップロードする）はビルドせず、本番デプロイの除外（`external-keys.ts`）だけを出す |
 | `scripts/font` | なし | すべて | BDF のフォントから、パックのメニューのフォント画像と `ui.json` の文字の一覧を書き出す（ADR-0020） |
@@ -402,7 +406,8 @@ retro-action-engine/
 ├─ apps/player/              # ゲーム本体（/play/<slug>/）。PWA シェル、統合テスト、Playwright
 ├─ apps/gallery/             # サイトのトップのゲーム一覧（/）
 ├─ packages/core/            # 純 TS シミュレーション
-├─ packages/pack/            # スキーマ、ローダ、Tiled importer（M4 で pack-cli を分離）
+├─ packages/pack/            # スキーマ、ローダ、Tiled importer
+├─ packages/pack-cli/        # パックの検査と JSON Schema の書き出し（pnpm pack:validate、pnpm schema:emit）
 ├─ packages/input/           # デバイス、Action マップ、InputBuffer
 ├─ packages/renderer-phaser/ # Phaser 4 アダプタ
 ├─ packages/solver/          # 到達可能性ソルバー（解析ツール。実行時には含めない）
@@ -411,7 +416,7 @@ retro-action-engine/
 ├─ scripts/site/             # site.json の検証とサイト全体の組み立て（pnpm site:build）
 ├─ scripts/font/             # メニューのフォント画像の書き出し（手で動かす。ADR-0020）
 ├─ site.json                 # 一覧に載せるゲームと各ゲームの slug（公開情報。変更は所有者が確認）
-├─ schemas/                  # zod から生成した JSON Schema（M4）
+├─ schemas/                  # zod から生成した JSON Schema（pnpm schema:emit。VS Code の補完は .vscode/settings.json）
 ├─ docs/                     # 本書、ADR、仕様
 ├─ .github/workflows/        # ci.yml, preview.yml, deploy.yml
 ├─ pnpm-workspace.yaml / package.json / biome.json / tsconfig.base.json

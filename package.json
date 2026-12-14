@@ -14,6 +14,8 @@
     "depcruise": "depcruise packages apps infra scripts --config .dependency-cruiser.cjs",
     "build": "pnpm -r --if-present run build",
     "site:build": "node scripts/site/src/build-site.ts",
+    "pack:validate": "pnpm --filter @retro-action-engine/pack-cli build && node packages/pack-cli/dist/bin/main.js validate",
+    "schema:emit": "pnpm --filter @retro-action-engine/pack-cli build && node packages/pack-cli/dist/bin/main.js schema --out schemas",
     "golden:update": "pnpm -r --if-present run golden:update",
     "e2e": "pnpm -r --if-present run e2e"
   },

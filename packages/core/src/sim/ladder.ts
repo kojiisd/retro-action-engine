@@ -1,4 +1,10 @@
-import { type CollisionGrid, isLadderAt, isLadderTopAt } from '../collision/grid';
+import {
+  type CollisionContext,
+  type CollisionGrid,
+  isLadderAt,
+  isLadderTopAt,
+  solidAt,
+} from '../collision/grid';
 import { CONTACT_GROUNDED, moveBody } from '../collision/move';
 import type { PackRuntime } from '../runtime/pack';
 import { NEVER, type World } from '../world/world';
@@ -41,27 +47,55 @@ function onLadder(grid: CollisionGrid, body: ReturnType<typeof bodyOf>): boolean
   return false;
 }
 
-/** Puts the body's feet in the middle of the ladder's column. */
-function centerOnLadder(world: World, tileSize: number, col: number): void {
+/** The body's x (its feet) in the middle of the ladder's column, in Fx. */
+const ladderX = (tileSize: number, col: number): number => (col * tileSize + (tileSize >> 1)) << 8;
+
+/**
+ * Whether the body's box can slide sideways until its feet are at `x` without overlapping a wall
+ * (ADR-0019, 2026-12-15): every cell the box sweeps, from where it is to where it would be, is
+ * free. A body wider than a tile, next to a wall, would otherwise be pushed into it by centering.
+ * Only `full` cells count, as for moving sideways (ADR-0004).
+ */
+function fitsAt(
+  world: World,
+  grid: CollisionGrid,
+  context: CollisionContext,
+  tileSize: number,
+  x: number,
+): boolean {
   const s = world.entities;
   const slot = s.slotOf(world.party.entityId);
-  s.x[slot] = (col * tileSize + (tileSize >> 1)) << 8;
+  const ox = s.colOx[slot] as number;
+  const w = s.colW[slot] as number;
+  const from = s.x[slot] as number;
+  const left = Math.min(from, x) + ox;
+  const right = Math.max(from, x) + ox + w - 1;
+  const top = (s.y[slot] as number) + (s.colOy[slot] as number);
+  const bottom = top + (s.colH[slot] as number) - 1;
+  const cell = (fx: number) => Math.floor((fx >> 8) / tileSize);
+  for (let col = cell(left); col <= cell(right); col++) {
+    for (let row = cell(top); row <= cell(bottom); row++) {
+      if (solidAt(grid, col, row, context) === 'full') return false;
+    }
+  }
+  return true;
 }
 
 /**
  * Ladders before the `controller` (ADR-0019). Grabs a ladder (`up` on one, `down` standing on
- * its top rung), then, while holding on, sets the body's speed from `up` and `down`, starts a
- * swing, or lets go with a jump. Returns true while it drives the body (the controller then
- * does nothing this tick).
+ * its top rung) when the body fits centered on it, then, while holding on, sets the body's speed
+ * from `up` and `down`, starts a swing, or lets go with a jump. Returns true while it drives the
+ * body (the controller then does nothing this tick).
  */
 export function climbStep(
   world: World,
   intent: Intent,
   feel: ClimbFeel,
   grid: CollisionGrid,
-  tileSize: number,
+  runtime: PackRuntime,
   attackTicks: number | undefined,
 ): boolean {
+  const tileSize = runtime.tileSize;
   const c = world.controller;
   const t = world.tick;
   const body = bodyOf(world, tileSize);
@@ -74,12 +108,14 @@ export function climbStep(
     const feetRow = Math.floor((body.bottom >> 8) / tileSize);
     const grabDown = intent.downHeld && grounded && isLadderTopAt(grid, body.col, feetRow);
     if (!grabUp && !grabDown) return false;
+    const x = ladderX(tileSize, body.col);
+    if (!fitsAt(world, grid, bodyContext(world, runtime), tileSize, x)) return false;
     c.climbing = true;
     c.jumpPressedTick = NEVER;
     c.jumpStartTick = NEVER;
     c.jumpedSinceGrounded = false;
     c.dropThroughUntilTick = NEVER;
-    centerOnLadder(world, tileSize, body.col);
+    s.x[slot] = x;
   }
 
   // A swing from the ladder (ADR-0017): it holds the climb while it lasts.
@@ -161,14 +197,24 @@ function settledContact(world: World, runtime: PackRuntime, grid: CollisionGrid)
 
 /**
  * On entering a room (ADR-0018, ADR-0019): keeps holding on when the body arrives on a ladder
- * (a ladder going on into the next room), centered on it; otherwise lets go.
+ * (a ladder going on into the next room) and fits centered on it; otherwise lets go.
  */
-export function climbOnEnter(world: World, grid: CollisionGrid, tileSize: number): void {
+export function climbOnEnter(
+  world: World,
+  runtime: PackRuntime,
+  grid: CollisionGrid,
+  roomId: string,
+): void {
   const c = world.controller;
   if (!c.climbing) return;
+  const tileSize = runtime.tileSize;
   const body = bodyOf(world, tileSize);
-  if (onLadder(grid, body)) {
-    centerOnLadder(world, tileSize, body.col);
+  const x = ladderX(tileSize, body.col);
+  if (
+    onLadder(grid, body) &&
+    fitsAt(world, grid, bodyContext(world, runtime, { roomId }), tileSize, x)
+  ) {
+    world.entities.x[body.slot] = x;
   } else {
     c.climbing = false;
   }

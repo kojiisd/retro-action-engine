@@ -45,8 +45,9 @@ describe('solveRoom: ladders take away the height proofs (ADR-0019)', () => {
     expect(scope.footholds.some((f) => f.return?.status === 'provenNo')).toBe(false);
   });
 
-  it('gives no region proof when the box is wider than a tile', () => {
-    // Grabbing centers the box on the ladder without a collision check (ADR-0029, A-3c1).
+  it('keeps the region proof when the box is wider than a tile', () => {
+    // Grabbing centers the box on the ladder only where it fits (ADR-0019, 2026-12-15), so the
+    // box never ends up in a wall next to the ladder.
     const runtime = shelfRoom(true);
     const wide = { w: fromPx(20), h: fromPx(14), ox: fromPx(-10), oy: fromPx(-14) };
     const walker = { ...(runtime.characters.walker as CharacterDef), collider: wide };
@@ -54,6 +55,6 @@ describe('solveRoom: ladders take away the height proofs (ADR-0019)', () => {
       solveRoom({ ...runtime, characters: { ...runtime.characters, walker } }, start),
       'walker',
     );
-    expect(scope.proofs).toEqual({ region: false, height: false });
+    expect(scope.proofs).toEqual({ region: true, height: false });
   });
 });

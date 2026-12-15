@@ -178,7 +178,7 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   const grid = roomGrid(runtime, world.roomId);
   // Knocked back by an enemy (ADR-0022): no ladder to hold on to until it is over.
   const hurt = world.tick < world.controller.hurtUntilTick;
-  if (hurt || !climbStep(world, intent, feel, grid, runtime.tileSize, swing)) {
+  if (hurt || !climbStep(world, intent, feel, grid, runtime, swing)) {
     controllerStep(world, intent, feel, swing);
   }
 

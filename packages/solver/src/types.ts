@@ -229,8 +229,6 @@ export interface PlaceReport extends Foothold {
  * which of the two proofs hold, and `regionOff` and `heightOff` why one does not:
  * - `colliders`: the members' boxes differ.
  * - `entryBlocked`: a box at one of the room's entries overlaps a wall or a gimmick.
- * - `wideOnLadder`: the room has a ladder and the box is wider than a tile (grabbing centers the
- *   box on the ladder without a collision check).
  * - `noRegion`: no region proof, so no height proof either.
  * - `enemies`: enemies are placed in the room; their knockback lifts the body (owner's call).
  * - `media`: the room has medium tiles.
@@ -241,7 +239,7 @@ export interface RoomProofs {
   readonly noEntry: boolean;
   readonly region: boolean;
   readonly height: boolean;
-  readonly regionOff?: 'colliders' | 'entryBlocked' | 'wideOnLadder';
+  readonly regionOff?: 'colliders' | 'entryBlocked';
   readonly heightOff?: 'noRegion' | 'enemies' | 'media' | 'edgeEntry' | 'rules';
 }
 

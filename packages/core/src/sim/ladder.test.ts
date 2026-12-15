@@ -219,6 +219,77 @@ describe('ladders (ADR-0019)', () => {
     expect(body(world).y).toBe(floorY);
   });
 
+  describe('a body wider than a tile (2026-12-15)', () => {
+    // 20 px wide: centered on the ladder it reaches 10 px to each side, into the next columns.
+    const wide: CharacterDef = {
+      ...climber,
+      collider: { w: fromPx(20), h: fromPx(14), ox: fromPx(-10), oy: fromPx(-14) },
+    };
+    const wideRuntime = (rows: string[]): PackRuntime => {
+      const runtime = runtimeWith([LADDER_COL, H - 2], true, rows);
+      return { ...runtime, characters: { climber: wide } };
+    };
+    /** Spawns on the floor with the body's center over the ladder, `dx` px off its middle. */
+    const standAt = (runtime: PackRuntime, dx: number) => {
+      const world = start(runtime);
+      run(world, runtime, script().wait(5).build(5));
+      const slot = world.entities.slotOf(world.party.entityId);
+      world.entities.x[slot] = ladderX + fromPx(dx);
+      return world;
+    };
+
+    it('grabs and centers when the box fits there', () => {
+      const runtime = wideRuntime(ladderRows());
+      const world = standAt(runtime, -4);
+      run(world, runtime, script().hold('up', 1).build(1));
+      expect(world.controller.climbing).toBe(true);
+      expect(body(world).x).toBe(ladderX);
+    });
+
+    it('does not grab when centering would push the box into a wall', () => {
+      // A wall right of the ladder, along the floor under the shelf.
+      const rows = ladderRows();
+      for (let r = SHELF_ROW + 1; r < H - 1; r++) setTile(rows, LADDER_COL + 1, r, '#');
+      const runtime = wideRuntime(rows);
+      // Feet 4 px left of the middle: the box ends 2 px short of the wall; centered, 2 px in.
+      const world = standAt(runtime, -4);
+      const x0 = body(world).x;
+      for (const frame of script().hold('up', 30).build(30)) {
+        step(world, frame, runtime);
+        expect(world.controller.climbing).toBe(false);
+      }
+      expect(body(world).x).toBe(x0);
+      const right = (body(world).x >> 8) + 10;
+      expect(right).toBeLessThanOrEqual((LADDER_COL + 1) * T);
+    });
+
+    it('does not grab down from the top rung into a wall either', () => {
+      /** Stands on the shelf over the top rung, 4 px left of its middle, and presses down. */
+      const holdDown = (rows: string[]) => {
+        const runtime: PackRuntime = {
+          ...runtimeWith([LADDER_COL, SHELF_ROW - 1], true, rows),
+          characters: { climber: wide },
+        };
+        const world = start(runtime);
+        run(world, runtime, script().wait(5).build(5));
+        const slot = world.entities.slotOf(world.party.entityId);
+        world.entities.x[slot] = ladderX - fromPx(4);
+        run(world, runtime, script().hold('down', 1).build(1));
+        return world;
+      };
+      // Without a wall it grabs and is centered. It cannot go on down (the hole in the shelf is
+      // one tile wide), so it lets go on the shelf within the same tick, as before.
+      const open = holdDown(ladderRows());
+      expect(body(open)).toMatchObject({ x: ladderX, y: shelfY });
+      // A wall right of the top rung, on the shelf: standing there, the box clears it.
+      const rows = ladderRows();
+      setTile(rows, LADDER_COL + 1, SHELF_ROW - 1, '#');
+      const blocked = holdDown(rows);
+      expect(blocked.controller.climbing).toBe(false);
+      expect(body(blocked)).toMatchObject({ x: ladderX - fromPx(4), y: shelfY });
+    });
+  });
+
   it('takes a ladder up through the top edge into the room above, still holding on', () => {
     // Room `low`: a ladder from the floor up to the top edge, with an edge exit there. Room
     // `high`: the same ladder going on from its bottom edge.

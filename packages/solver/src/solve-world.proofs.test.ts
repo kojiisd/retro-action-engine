@@ -432,16 +432,16 @@ describe('solveWorld: rooms without a height proof (ADR-0029, A-3c1)', () => {
     });
   });
 
-  it('gives no region proof on a ladder when the box is wider than a tile', () => {
+  it('keeps the region proof on a ladder when the box is wider than a tile', () => {
+    // Grabbing centers the box only where it fits (ADR-0019, 2026-12-15).
     const wide = { w: 20 * FX_ONE, h: 14 * FX_ONE, ox: -10 * FX_ONE, oy: -14 * FX_ONE };
     const ladderRows = ['............', '....H.......', '....H.......', '############'];
     const pack = worldRuntime(
       { room: { rows: ladderRows, spawns: { start: [8, 2] } } },
       { base: { walker: { collider: wide } } },
     );
-    expect(proofsOf(solveWorld(pack, from('room')), 'room')).toMatchObject({
-      region: false,
-      regionOff: 'wideOnLadder',
-    });
+    const proofs = proofsOf(solveWorld(pack, from('room')), 'room');
+    expect(proofs).toMatchObject({ region: true });
+    expect(proofs).not.toHaveProperty('regionOff');
   });
 });

@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "enemies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "hp": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "damage": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "collider": {
+            "type": "object",
+            "properties": {
+              "w": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "h": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "ox": {
+                "type": "number"
+              },
+              "oy": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "w",
+              "h",
+              "ox",
+              "oy"
+            ]
+          },
+          "sprite": {
+            "type": "object",
+            "properties": {
+              "atlas": {
+                "type": "string",
+                "minLength": 1
+              },
+              "animations": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "frames": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "frame": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "ticks": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "hitbox": {
+                            "type": "object",
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              },
+                              "w": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "h": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "x",
+                              "y",
+                              "w",
+                              "h"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "frame",
+                          "ticks"
+                        ]
+                      }
+                    },
+                    "loop": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "frames",
+                    "loop"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "atlas",
+              "animations"
+            ]
+          },
+          "behavior": {
+            "type": "object",
+            "properties": {
+              "initial": {
+                "type": "string",
+                "minLength": 1
+              },
+              "states": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "transitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "when": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "type"
+                            ],
+                            "additionalProperties": {}
+                          },
+                          "to": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "when",
+                          "to"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "actions",
+                    "transitions"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "initial",
+              "states"
+            ]
+          },
+          "fall": {
+            "type": "object",
+            "properties": {
+              "gravity": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "maxFallSpeed": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "gravity",
+              "maxFallSpeed"
+            ]
+          },
+          "defeatEffect": {
+            "type": "object",
+            "properties": {
+              "atlas": {
+                "type": "string",
+                "minLength": 1
+              },
+              "frames": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "frame": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ticks": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "frame",
+                    "ticks"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "atlas",
+              "frames"
+            ]
+          },
+          "drops": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "chance": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "itemId",
+                "chance"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "hp",
+          "damage",
+          "collider",
+          "sprite",
+          "behavior"
+        ]
+      }
+    },
+    "projectiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0
+          },
+          "damage": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "box": {
+            "type": "object",
+            "properties": {
+              "w": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "h": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "w",
+              "h"
+            ]
+          },
+          "lifetimeTicks": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sprite": {
+            "type": "object",
+            "properties": {
+              "atlas": {
+                "type": "string",
+                "minLength": 1
+              },
+              "frames": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "frame": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ticks": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "frame",
+                    "ticks"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "atlas",
+              "frames"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "speed",
+          "damage",
+          "box",
+          "lifetimeTicks",
+          "sprite"
+        ]
+      }
+    }
+  },
+  "required": [
+    "enemies"
+  ]
+}

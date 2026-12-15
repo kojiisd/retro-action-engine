@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "default": {
+      "type": "string",
+      "minLength": 1
+    },
+    "profiles": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "interpolation": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "none"
+            ]
+          },
+          "socd": {
+            "type": "string",
+            "enum": [
+              "neutral",
+              "lastWins",
+              "leftWins"
+            ]
+          },
+          "runSpeed": {
+            "type": "number"
+          },
+          "groundAccel": {
+            "type": "number"
+          },
+          "groundDecel": {
+            "type": "number"
+          },
+          "turnDecel": {
+            "type": "number"
+          },
+          "airAccel": {
+            "type": "number"
+          },
+          "airDecel": {
+            "type": "number"
+          },
+          "airControl": {
+            "type": "number"
+          },
+          "jumpVelocity": {
+            "type": "number"
+          },
+          "gravity": {
+            "type": "number"
+          },
+          "fallGravityScale": {
+            "type": "number"
+          },
+          "maxFallSpeed": {
+            "type": "number"
+          },
+          "jumpCutScale": {
+            "type": "number"
+          },
+          "minJumpTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "apexGravityScale": {
+            "type": "number"
+          },
+          "apexThreshold": {
+            "type": "number"
+          },
+          "coyoteTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "jumpBufferTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "dropThroughTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "landingLagTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "media": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "runSpeed": {
+                  "type": "number"
+                },
+                "groundAccel": {
+                  "type": "number"
+                },
+                "groundDecel": {
+                  "type": "number"
+                },
+                "turnDecel": {
+                  "type": "number"
+                },
+                "airAccel": {
+                  "type": "number"
+                },
+                "airDecel": {
+                  "type": "number"
+                },
+                "airControl": {
+                  "type": "number"
+                },
+                "jumpVelocity": {
+                  "type": "number"
+                },
+                "gravity": {
+                  "type": "number"
+                },
+                "fallGravityScale": {
+                  "type": "number"
+                },
+                "maxFallSpeed": {
+                  "type": "number"
+                },
+                "jumpCutScale": {
+                  "type": "number"
+                },
+                "minJumpTicks": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "apexGravityScale": {
+                  "type": "number"
+                },
+                "apexThreshold": {
+                  "type": "number"
+                },
+                "coyoteTicks": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "jumpBufferTicks": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "dropThroughTicks": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "landingLagTicks": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "swim": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "attackOnGround": {
+            "type": "string",
+            "enum": [
+              "stop",
+              "move"
+            ]
+          },
+          "climbSpeed": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "climbJumpVelocity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "attackBufferTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "interpolation",
+          "socd",
+          "runSpeed",
+          "groundAccel",
+          "groundDecel",
+          "turnDecel",
+          "airAccel",
+          "airDecel",
+          "airControl",
+          "jumpVelocity",
+          "gravity",
+          "fallGravityScale",
+          "maxFallSpeed",
+          "jumpCutScale",
+          "minJumpTicks",
+          "apexGravityScale",
+          "apexThreshold",
+          "coyoteTicks",
+          "jumpBufferTicks",
+          "dropThroughTicks",
+          "landingLagTicks"
+        ]
+      }
+    }
+  },
+  "required": [
+    "default",
+    "profiles"
+  ]
+}

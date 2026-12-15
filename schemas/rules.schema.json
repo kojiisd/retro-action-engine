@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "party": {
+      "type": "object",
+      "properties": {
+        "members": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "switch": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "anywhere",
+                "atPoints",
+                "never"
+              ]
+            },
+            "cooldownTicks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "requireGrounded": {
+              "type": "boolean"
+            },
+            "placement": {
+              "type": "string",
+              "enum": [
+                "same",
+                "spawn"
+              ]
+            }
+          },
+          "required": [
+            "mode",
+            "cooldownTicks",
+            "requireGrounded",
+            "placement"
+          ]
+        }
+      },
+      "required": [
+        "members",
+        "switch"
+      ]
+    },
+    "hp": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "const": "perCharacter"
+        },
+        "onDeath": {
+          "type": "string",
+          "enum": [
+            "switchToAlive",
+            "respawnAtSavePoint",
+            "gameOver"
+          ]
+        },
+        "onAllDown": {
+          "type": "string",
+          "enum": [
+            "respawnAtSavePoint",
+            "gameOver"
+          ]
+        },
+        "down": {
+          "type": "object",
+          "properties": {
+            "blinkTicks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "fallTicks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "soul": {
+              "type": "object",
+              "properties": {
+                "atlas": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "frames": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "frame": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "ticks": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "frame",
+                      "ticks"
+                    ]
+                  }
+                },
+                "riseSpeed": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "atlas",
+                "frames",
+                "riseSpeed"
+              ]
+            }
+          },
+          "required": [
+            "blinkTicks",
+            "fallTicks"
+          ]
+        }
+      },
+      "required": [
+        "scope",
+        "onDeath",
+        "onAllDown"
+      ]
+    },
+    "hazards": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "damage": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "intervalTicks": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "byTag": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "anyTag": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "damage": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "intervalTicks": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "anyTag"
+              ]
+            }
+          }
+        },
+        "required": [
+          "damage",
+          "intervalTicks"
+        ]
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "perCharacter"
+          ]
+        }
+      },
+      "required": [
+        "scope"
+      ]
+    },
+    "gating": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "active",
+            "anyInParty"
+          ]
+        }
+      },
+      "required": [
+        "subject"
+      ]
+    },
+    "combat": {
+      "type": "object",
+      "properties": {
+        "swordDamage": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "player": {
+          "type": "object",
+          "properties": {
+            "invulnTicks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "stunTicks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "knockback": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            }
+          },
+          "required": [
+            "invulnTicks",
+            "stunTicks",
+            "knockback"
+          ]
+        },
+        "enemy": {
+          "type": "object",
+          "properties": {
+            "invulnTicks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "stunTicks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "knockback": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            }
+          },
+          "required": [
+            "invulnTicks",
+            "stunTicks",
+            "knockback"
+          ]
+        }
+      },
+      "required": [
+        "swordDamage",
+        "player",
+        "enemy"
+      ]
+    },
+    "drops": {
+      "type": "object",
+      "properties": {
+        "gravity": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "maxFallSpeed": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "box": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "h": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "w",
+            "h"
+          ]
+        },
+        "lifetimeTicks": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "blinkTicks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "gravity",
+        "maxFallSpeed",
+        "box",
+        "lifetimeTicks",
+        "blinkTicks"
+      ]
+    },
+    "save": {
+      "type": "object",
+      "properties": {
+        "slots": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "autosave": {
+          "type": "object",
+          "properties": {
+            "onRoomTransition": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "onRoomTransition"
+          ]
+        }
+      },
+      "required": [
+        "slots",
+        "autosave"
+      ]
+    }
+  },
+  "required": [
+    "party"
+  ],
+  "additionalProperties": {}
+}

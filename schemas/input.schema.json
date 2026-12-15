@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "keyboard": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right",
+          "up",
+          "down",
+          "jump",
+          "attack",
+          "switch",
+          "item",
+          "pause",
+          "menu",
+          "confirm",
+          "cancel",
+          "extra1",
+          "extra2",
+          "extra3",
+          "extra4"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "gamepad": {
+      "type": "object",
+      "properties": {
+        "standard": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "up",
+              "down",
+              "jump",
+              "attack",
+              "switch",
+              "item",
+              "pause",
+              "menu",
+              "confirm",
+              "cancel",
+              "extra1",
+              "extra2",
+              "extra3",
+              "extra4"
+            ]
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^button\\d+$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^axis\\d+[+-]$"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "dpadUp",
+                    "dpadDown",
+                    "dpadLeft",
+                    "dpadRight",
+                    "leftStickUp",
+                    "leftStickDown",
+                    "leftStickLeft",
+                    "leftStickRight"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "required": [
+        "standard"
+      ]
+    },
+    "analog": {
+      "type": "object",
+      "properties": {
+        "deadzone": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "release": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "deadzone",
+        "release"
+      ]
+    },
+    "touch": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "type": "string",
+          "minLength": 1
+        },
+        "layouts": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "handedness": {
+                "type": "string",
+                "enum": [
+                  "right",
+                  "left"
+                ]
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "dpad": {
+                "type": "object",
+                "properties": {
+                  "cx": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "cy": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "radius": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 0.5
+                  },
+                  "deadzoneRatio": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1
+                  },
+                  "floating": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "cx",
+                  "cy",
+                  "radius",
+                  "deadzoneRatio",
+                  "floating"
+                ]
+              },
+              "buttons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right",
+                        "up",
+                        "down",
+                        "jump",
+                        "attack",
+                        "switch",
+                        "item",
+                        "pause",
+                        "menu",
+                        "confirm",
+                        "cancel",
+                        "extra1",
+                        "extra2",
+                        "extra3",
+                        "extra4"
+                      ]
+                    },
+                    "cx": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "cy": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "radius": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 0.5
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "cx",
+                    "cy",
+                    "radius"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "handedness",
+              "opacity",
+              "dpad",
+              "buttons"
+            ]
+          }
+        }
+      },
+      "required": [
+        "layout",
+        "layouts"
+      ]
+    }
+  },
+  "required": [
+    "keyboard",
+    "gamepad",
+    "analog",
+    "touch"
+  ]
+}

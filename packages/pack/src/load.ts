@@ -22,6 +22,7 @@ import {
   atlasSchema,
   cameraSchema,
   charactersSchema,
+  creditsSchema,
   enemiesSchema,
   eventsSchema,
   feelSchema,
@@ -183,9 +184,10 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
       readParsed(files.gimmicks, gimmicksSchema),
       readParsed(files.enemies, enemiesSchema),
       readParsed(files.events, eventsSchema),
-      files.credits === undefined ? undefined : read(files.credits),
+      readParsed(files.credits, creditsSchema),
     ]);
-  void credits;
+  /** Pack paths of the images the pack uses (for the credits check). */
+  const usedImages = new Set<string>();
   const strings: Record<string, Record<string, string>> = {};
   for (const [lang, file] of stringFiles) {
     const table = await readParsed(file, stringsSchema);
@@ -221,6 +223,8 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
         ),
         image: resolve(file, json.meta.image, ['meta', 'image']),
       });
+      const image = atlases.get(key)?.image;
+      if (image !== undefined) usedImages.add(image);
     }),
   );
   const maps = new Map<string, MapJson>();
@@ -262,6 +266,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     }
     const image = resolve(file, json.image, ['image']);
     if (image !== undefined) {
+      usedImages.add(image);
       tilesetAssets[file] = {
         image: packUrl(baseUrl, image),
         columns: json.columns,
@@ -782,11 +787,30 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     }
     const image = resolve(uiFile, ui.font.image, ['font', 'image']);
     if (image !== undefined) {
+      usedImages.add(image);
       uiDef = {
         font: { ...ui.font, image: packUrl(baseUrl, image) },
         colors: ui.colors,
         ...(title === undefined ? {} : { title }),
       };
+    }
+  }
+  // ---- credits (docs/pack-spec.md 11) ----
+  if (credits !== undefined && files.credits !== undefined) {
+    const creditsFile = files.credits;
+    const credited = new Set<string>();
+    credits.assets.forEach((entry, i) => {
+      const path = resolve(creditsFile, entry.path, ['assets', i, 'path']);
+      if (path === undefined) return;
+      if (credited.has(path)) {
+        issues.error(creditsFile, ['assets', i, 'path'], `"${path}" is listed twice`);
+      }
+      credited.add(path);
+    });
+    for (const image of [...usedImages].sort()) {
+      if (!credited.has(image)) {
+        issues.error(creditsFile, ['assets'], `no entry for "${image}", which the pack uses`);
+      }
     }
   }
   issues.throwIfAny();

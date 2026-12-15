@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "scroll",
+        "screenFlip"
+      ]
+    },
+    "activationMarginPx": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "scroll": {
+      "type": "object",
+      "properties": {
+        "deadzone": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "h": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "w",
+            "h"
+          ]
+        },
+        "lookahead": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "y": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "lerpShift": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "lockY": {
+          "type": "boolean"
+        },
+        "snapToTileRows": {
+          "type": "boolean"
+        },
+        "followY": {
+          "type": "string",
+          "enum": [
+            "always",
+            "grounded"
+          ]
+        }
+      },
+      "required": [
+        "deadzone",
+        "lookahead",
+        "lerpShift",
+        "lockY"
+      ]
+    },
+    "screenFlip": {
+      "type": "object",
+      "properties": {
+        "transition": {
+          "type": "string",
+          "enum": [
+            "cut",
+            "scroll"
+          ]
+        },
+        "transitionTicks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pauseSimulation": {
+          "type": "boolean"
+        },
+        "triggerInsetPx": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "transition",
+        "transitionTicks",
+        "pauseSimulation",
+        "triggerInsetPx"
+      ]
+    },
+    "roomTransition": {
+      "type": "object",
+      "properties": {
+        "effect": {
+          "type": "string",
+          "enum": [
+            "fade",
+            "cut"
+          ]
+        },
+        "lockTicks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "effect",
+        "lockTicks"
+      ]
+    }
+  },
+  "required": [
+    "mode"
+  ],
+  "additionalProperties": {}
+}

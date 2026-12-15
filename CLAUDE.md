@@ -37,6 +37,7 @@ infra → aws-cdk-lib のみ（エンジンの全パッケージから独立）
 apps/gallery → scripts/site（ビルド設定のみ。エンジンには依存しない）
 scripts/site → なし（アプリはパッケージ名で呼ぶだけで import しない）
 scripts/font → なし（メニューのフォント画像を書き出す道具。どこからも import されない）
+pack-cli → core, pack（パックの検査と JSON Schema の書き出し。どこからも import されない）
 ```
 
 | パッケージ | してはいけないこと |
@@ -47,6 +48,7 @@ scripts/font → なし（メニューのフォント画像を書き出す道具
 | `renderer-phaser` | `input` を import する。ゲームロジックを書く |
 | `apps/player` | ゲームロジックや衝突判定を書く（配線と UI のみ） |
 | `solver` | 位置や速度を自分で計算する（物理は core の `step` だけ）。検証していない経路を「到達できる」と報告する。`core` 以外を import する（テストファイルの `pack` は例外） |
+| `pack-cli` | 外部ライブラリを足す（引数は `node:util` の `parseArgs`）。パックの検査を `pack` の外に書き直す（検査は `loadPack` に置き、CLI はファイルシステムが要るものだけ） |
 
 `core` の tsconfig は `lib: ["ES2023"]` で DOM 型を含めない。`window`、`document`、`performance`、`fetch` が `core` に現れたら設計違反。
 
@@ -110,9 +112,11 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 | `pnpm typecheck` | `tsc -b`（各パッケージ。宣言のみを gitignore 済みの `dist/` に出力）に続けて、テストファイルを `tsconfig.test.json` で検査 |
 | `pnpm test` | Vitest。root の `vitest.config.ts` の `projects` で全パッケージを実行 |
 | `pnpm depcruise` | 依存方向の検査（`.dependency-cruiser.cjs`） |
-| `pnpm build` | 各パッケージの `build` スクリプト（現状は `apps/player` の `vite build` のみ） |
+| `pnpm build` | 各パッケージの `build` スクリプト（`apps/player` と `apps/gallery` の `vite build`、`pack-cli` の Vite の SSR ビルド） |
 | `pnpm site:build` | サイト全体を `dist-site/` に組み立てる（ルートに一覧、`play/<slug>/` に各ゲーム）。`SITE_BASE` で base を指定（既定 `/`、プレビューは `/pr-<n>/`） |
 | `pnpm --filter @retro-action-engine/infra synth` | CDK の 2 スタックをプレースホルダー設定で synth（認証情報不要、CI と同じ） |
+| `pnpm pack:validate <dir>` | パックのディレクトリを検査する（`pack-cli validate`。ビルドしてから実行） |
+| `pnpm schema:emit` | `schemas/*.schema.json` を生成する（`pack-cli schema`）。pack のスキーマを変えたら実行してコミットする（`pack-cli` のテストが最新かを確かめる） |
 | `pnpm golden:update` | golden の再生成（`apps/player` の `vitest run src/golden --update`）。更新の手順は上の「テスト」 |
 | `pnpm e2e` | Playwright（`apps/player`）。`VITE_E2E_HOOKS=1` で `dist-e2e/` にビルドし、`vite preview` で配信して Chromium で実行する。この環境では Chromium が入っているので、そのまま動く |
 
@@ -142,6 +146,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - A-3a（部屋をまたぐ到達可能性）は実装済み（ADR-0029。所有者の判断で A-3 を a/b/c に分け、敵は取り除き、HP は実際のルールのまま）: `solveWorld`（`packages/solver/src/solve-world.ts`）。「段」（部屋、入った出現位置、フラグ、所持品、戻る場所が同じ状態。切替できないパーティでは操作中のメンバーも）ごとに A-2 の `explore` を正確な `World` から回し、部屋か鍵の状態が変わった着地（`SearchStart.leaves`）で次の段にする。マクロの `up`（扉）、部屋の移動と倒れる演出が終わるまで回す `settle`、ゲームオーバーで打ち切り（行き止まり）。証拠はゲームの開始からの 1 本のリプレイ（`verifyFromStart`）。A-3c は所有者の判断で c1（証明）と c2（詰み）に分けた。
 - A-3b（剣とはしご）も実装済み（ADR-0029 の「剣とはしご」）: マクロの `swing`（左右。`breakable` か `switch` のある部屋で、攻撃のアニメーションを持つメンバーだけ）、`grab`、`climb`（1 タイルぶん）、`letGo`。節点は「地上に立つか、はしごにつかまっている」（`rests`。キーに印）。段は「新しい特徴」の多い順に解き（特徴は部屋と組にしたフラグ、所持品、戻る場所）、`maxStages` は解いた段の数。証拠は `withoutEnemies(runtime)` で再生する。サンプルパックは 8 段で最後まで（つるはし → 岩 → 地下 → スイッチ → ワープで戻る）解ける（`packages/solver/src/sample.test.ts`、1 タイルの刻みで約 20 秒）。solver のテストファイルだけは `pack` を import してよい（`.dependency-cruiser.cjs` の `testAllowed`）。サンプルパックには、ジャンプ（最高 38.25 px）より高い通り抜け床が 4 つある。地下の 2 つは届かず、最初の部屋の 2 つは敵のはじかれ（頂点で当たると最大 49.5 px）で届く可能性がある（ADR-0029 の要確認）。
 - A-3c1（部屋をまたぐ「不可能」の証明）も実装済み（ADR-0029 の「部屋をまたぐ「不可能」の証明」）: `WorldProofs`（`packages/solver/src/world-proofs.ts`）。全部のタグ（メンバーとすべてのアイテムの `grants`）、開いた `breakable` と `gate`（その上にも立てる）、要件を無視した出口で広げた見積もりから、入り口（開始、出口の行き先、セーブポイント、セーブの戻る場所）を不動点で集め、`noEntry`、`enclosed`、`tooHigh`（はしごと離れるジャンプの上限 `measureHopBound` を含む）を `rooms[].footholds` の `blocker` に付ける。敵、媒体、`edge` から入る部屋では高さの証明を出さない（所有者の判断。`rooms[].proofs` の `heightOff`）。はしごのある部屋で箱がタイルより広いと、core の `centerOnLadder` が箱を壁に重ねうるので領域の証明を出さない（A-2 の `solveRoom` も同じ）。サンプルパックでは高さの証明が出ず、届かない床 4 つに証明は付かない。A-3c2（詰みの検出）は、所有者の判断で、決めた場所に戻れるアイテムの設計が決まるまで作らない（詰みは許容）。
+- M4-1（スキーマの完成、`pack-cli`）は実装済み（ADR-0006 の「CLI」と改訂履歴。所有者の判断、2026-12-14）: `packages/pack-cli`（`core` と `pack` だけ、Vite の SSR ビルドで `dist/bin/main.js`）。`validate <dir>`（`loadPack` と同じ検査 + `credits.json` に書いたファイルの実在。URL は M4-2）と `schema`（`pack` の `packJsonSchemas()`、`z.toJSONSchema` の入力側、`$id` なし）。生成物の `schemas/` はコミットし、`pack-cli` のテストが最新かを確かめる（Biome の対象外）。VS Code の補完は `.vscode/settings.json` の `json.schemas`（パックの JSON に `$schema` は書かない）。`credits.json` はスキーマで検査し、パックが使う画像にはすべて項目が要る（`loadPack`）。JSON Schema に書けないので、pack のスキーマに `z.custom` は使わない。
 - M1-5（Phaser 描画、サンプルパック、キーボードとゲームパッド、Playwright smoke）は実装済み:
   - `pack`: zod のスキーマ、Tiled の取り込み、`loadPack(fetchLike, baseUrl)`（エラーは `file#/pointer: message` でまとめて報告、パック外のパスは拒否）。
   - `packs/sample`: データだけのディレクトリ（ワークスペースのパッケージではない）。部屋 `hub`、キャラクター `explorer`（タグなし）と `diver`（`move:swim`）。画像は所有者の確認済み（作者 `kojiisd`、CC0-1.0。生成に使ったプロンプトや下絵はリポジトリに置かない）。

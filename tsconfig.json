@@ -6,6 +6,7 @@
     { "path": "packages/input" },
     { "path": "packages/renderer-phaser" },
     { "path": "packages/solver" },
+    { "path": "packages/pack-cli" },
     { "path": "apps/player" },
     { "path": "infra" },
     { "path": "apps/gallery" },

@@ -28,10 +28,10 @@ export const PREVIEW_KEY_PATTERN = 'pr-*';
 export const PREVIEW_PATH_PATTERN = 'pr-*';
 
 /**
- * HSTS max-age. Starts at one day and is raised in a later change once HTTPS operation is
- * stable (ADR-0014). Browsers keep the value they saw last, so a long value cannot be undone.
+ * HSTS max-age: two years (ADR-0014, raised from one day on 2026-12-15 once HTTPS operation was
+ * stable). Browsers keep the value they saw last, so a long value cannot be undone.
  */
-export const HSTS_MAX_AGE = Duration.days(1);
+export const HSTS_MAX_AGE = Duration.days(730);
 
 export interface SiteStackProps extends Omit<StackProps, 'env'> {
   readonly config: DeployConfig;

@@ -15,6 +15,7 @@
 | 2026-11-21 | ゲームのビルドで、外部ライブラリ（Phaser、zod、idb-keyval）を別のハッシュ付きファイル（`play/<slug>/assets/vendor-*.js`）に分けた（`apps/player/vite.config.ts`）。ゲームのコードだけが変わるデプロイでは外部ライブラリのファイル名が変わらず、キャッシュがそのまま使われる（取り直すのは圧縮後でおよそ 30 KB。分ける前はおよそ 400 KB）。キャッシュの方針（上の `Cache-Control`）は変えていない |
 | 2026-11-30 | 所有者の依頼（2026-11-30）で、別のリポジトリでビルドするゲーム（外部ゲーム）を同じサイトに置けるようにした。最初は Pocket Crown（`kojiisd/pocketcrown`、Flutter Web）を `/play/pocket-crown/` に置く。<br>・`site.json` のゲームに `"external": true`（`app` の代わり）を足した。外部ゲームはこのリポジトリでビルドせず、`pnpm site:build` も `play/<slug>/` を作らない（作られたらビルドを失敗させる）。slug は内部と外部を合わせて一意<br>・本番の `sync-site.sh` は、外部ゲームの `play/<slug>/*` を 3 回の `s3 sync` のすべてで除外する（除外は `site.json` から組み立てる。ワークフローに slug を書かない）。除外しないと、本番デプロイの `--delete` が外部ゲームを消す（moto の S3 で、変更前のスクリプトが消すこと、変更後は残ることを確かめた）<br>・外部ゲームごとに、`play/<slug>/*` だけに書けるデプロイロールを作る（`infra/src/external-games.ts`）。信頼するのは、そのリポジトリの Environment `production` の OIDC `sub`（不変 ID 形式）だけ。権限は `play/<slug>/*` への `s3:PutObject` と `s3:DeleteObject`、`s3:prefix` が `play/<slug>/*` のときの `s3:ListBucket`、この distribution の `cloudfront:CreateInvalidation`（パスでは絞れない。プレビュー用ロールと同じく許容）。信頼先の名前と ID は秘密ではないので、差分でレビューできるようソースに書く<br>・一覧のカードは `"listed": false` で隠せる。外部ゲームは、最初のアップロードを確かめてから一覧に出す（壊れたリンクを公開しない）。画像（`image` と `imageAlt`）は省ける<br>・外部ゲームは本番のルートにしか無いので、一覧からのリンクはルートからのパス（`/play/<slug>/`）にする。プレビューの一覧からも本番のゲームが開く<br>・順序: この変更（除外）を本番に反映してから、外部ゲームのリポジトリにデプロイ用の Variables を登録する。逆にすると、外部ゲームのアップロードの後の本番デプロイで消える |
 | 2026-12-13 | 所有者の判断（2026-12-13）で、サイト（`arcade.kojiisd.jp`）とエンジンを将来、別のリポジトリに分ける方針を決めた（下の「サイトとエンジンの分離（方針）」）。いまの構成とその決定は変えず、移行はしない。方針の追加で既存の決定を覆すものではないため同一 ADR に追記した。実際に分けるときは新しい ADR を追加し、この ADR のうちリポジトリの置き場所に関わる部分（スタックの持ち主、ロールの信頼先、ワークフロー）を置き換える（ADR の README の規約） |
+| 2026-12-15 | 所有者の判断（2026-12-15）で、HSTS の max-age を 1 日から 2 年（63,072,000 秒）に延ばした（`infra/src/site-stack.ts` の `HSTS_MAX_AGE`）。本番は 2026-11-14 から HTTPS で問題なく動いている。`includeSubDomains` と `preload` は付けないまま（`kojiisd.jp` のほかのサブドメインに広げない）。同じドメインの外部ゲーム（Pocket Crown）にも同じ値が付く。ブラウザは最後に受け取った値を覚えるので、適用した後は 2 年間、HTTPS をやめられない。適用は所有者が手元で `cdk deploy` する。初版の「運用が安定してから延ばす」の実施で、既存の決定を覆すものではないため同一 ADR に追記した |
 
 ## 背景
 
@@ -69,7 +70,7 @@ CloudFront に付ける ACM 証明書は us-east-1 に置く必要がある。
   - Host が独自ドメイン以外（`*.cloudfront.net` など）なら、`https://<独自ドメイン>` の同じパスとクエリへ 301 で転送する。既定ドメインで同じ内容が公開され、検索されるのを防ぐため。ドメインは synth 時に関数コードへ埋め込む（`infra/src/viewer-request-code.ts`）。
   - `/pr-12/` のようなディレクトリ要求に `index.html` を補完し、拡張子の無いパスは末尾 `/` へ 301（クエリ保持）。
 - ResponseHeadersPolicy を 2 つ作る。
-  - 既定ビヘイビア: `Strict-Transport-Security`（max-age は初回 1 日。HTTPS の運用が安定してから別の変更で 2 年に延ばす。ブラウザは最後に受け取った値を保持するため、長い値は後から取り消せない。`includeSubDomains` なし。`kojiisd.jp` の他のサブドメインへ波及させないため）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`。
+  - 既定ビヘイビア: `Strict-Transport-Security`（max-age は 2 年。初回は 1 日にし、HTTPS の運用が安定したので 2026-12-15 に延ばした。ブラウザは最後に受け取った値を保持するため、長い値は後から取り消せない。`includeSubDomains` なし。`kojiisd.jp` の他のサブドメインへ波及させないため）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`。
   - `pr-*` ビヘイビア: 上記と同じセキュリティヘッダーに加え `X-Robots-Tag: noindex`。プレビューを検索エンジンにインデックスさせない。
   - `Content-Security-Policy` は Phaser と Service Worker との兼ね合いがあるため M4 で検討する（roadmap）。
 - Route 53: 既存ホストゾーンを `fromHostedZoneAttributes`（ID とゾーン名）で参照し、`arcade.kojiisd.jp` の A / AAAA Alias を作る。ホストゾーンは作らず、ルックアップもしない。
@@ -186,6 +187,5 @@ CloudFront に付ける ACM 証明書は us-east-1 に置く必要がある。
 
 ## 要確認
 
-- HSTS の max-age を 2 年に延ばす時期。HTTPS の運用が安定したことを所有者が確認してから、別の変更で行う（roadmap に記載）。
 - Content-Security-Policy は M4 の検討事項として roadmap に記載。
 - サイトとエンジンの分離（2026-12-13 の方針）で、移行のときに決めること: サイトのリポジトリの名前、移す時期、PR プレビューの置き場所（2 つのリポジトリの PR 番号が `pr-<n>/` で重ならないようにする。例: リポジトリごとにプレフィックスを分ける）、2D Retro Sample のプレビューを一覧と一緒に見る方法。

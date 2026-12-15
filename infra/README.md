@@ -215,7 +215,7 @@ gh variable list
    done
    ```
 
-   - `x-robots-tag: noindex` と 4 つのセキュリティヘッダーが出ること。`strict-transport-security` は `max-age=86400`。
+   - `x-robots-tag: noindex` と 4 つのセキュリティヘッダーが出ること。`strict-transport-security` は `max-age=63072000`（2 年。2026-12-15 に 1 日から延ばした。ADR-0014）。
    - マージ後、`curl -sI https://arcade.kojiisd.jp/` と `https://arcade.kojiisd.jp/play/2dsample/` ではセキュリティヘッダーだけが出て、`x-robots-tag` は出ないこと。
 3. **既定ドメインからの転送**:
 
@@ -305,4 +305,4 @@ gh variable list
   - S3 バケットは中身ごと残ります（`RETAIN`）。不要なら手動で空にして削除します。
   - `oidcProvider: create` で作った OIDC プロバイダも残ります（`RETAIN`。他の用途で使われ始めている可能性があるため）。
 - **パス設計**: トップ（`/`）は一覧、各ゲームは `/play/<slug>/`、`pr-*` はプレビュー専用です（ADR-0014）。slug や一覧の内容はリポジトリ直下の `site.json` で変えます。外部ゲーム（`"external": true`）の `play/<slug>/` は、本番デプロイが触りません。
-- **HSTS**: 初回は max-age を 1 日にしています。2 年に延ばすのは、HTTPS の運用が安定したことを確認してからです（roadmap の「後続で判断する事項」）。
+- **HSTS**: max-age は 2 年です（初回は 1 日にし、HTTPS の運用が安定したので 2026-12-15 に延ばしました。ADR-0014）。ブラウザは最後に受け取った値を覚えるので、2 年間は HTTPS をやめられません。

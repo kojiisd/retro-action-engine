@@ -235,7 +235,7 @@ describe('SiteStack', () => {
 
     const expectedSecurityHeaders = {
       StrictTransportSecurity: {
-        AccessControlMaxAgeSec: 86_400,
+        AccessControlMaxAgeSec: 63_072_000,
         IncludeSubdomains: false,
         Preload: false,
         Override: true,

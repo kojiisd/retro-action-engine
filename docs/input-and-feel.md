@@ -440,7 +440,7 @@ interface TouchLayout {
 | 描画 | tick 消化と同じフレームで描く。補間の遅延は最大 1 tick、`none` なら 0 |
 | Phaser | `fps.smoothStep: false`、`input.keyboard/gamepad: false` |
 | キーボード | `repeat` 無視、`isComposing` 無視、必要なキーのみ `preventDefault` |
-| キャンバス | `desynchronized: true` は M2 で実測して判断（M2-3 で、開発と PR のプレビューの設定画面から切り替えられるようにした。採否は実機で測ってから） |
+| キャンバス | `desynchronized: true` は採用しない（2026-12-15、所有者の判断。ADR-0008 の改訂履歴）。開発と PR のプレビューの設定画面から切り替えられる機能（M2-3）は残す |
 | 計測 | 開発と PR のプレビューで「入力イベント時刻 → その入力を含む tick の描画時刻」をオーバーレイ表示（M2-3。直近、平均、最大。あわせて fps、1 フレームの tick 数、時間の切り捨て、再同期の回数） |
 
 ## 11. リプレイ

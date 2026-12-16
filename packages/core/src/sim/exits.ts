@@ -81,7 +81,7 @@ export function enterRoom(
   world.controller.invulnUntilTick = NEVER;
   placeEnemies(world, runtime, roomId);
   world.controller.dropThroughUntilTick = NEVER;
-  climbOnEnter(world, gridOf(runtime, roomId), runtime.tileSize);
+  climbOnEnter(world, runtime, gridOf(runtime, roomId), roomId);
   // What the body stands on there, without moving it.
   s.contact[slot] = moveBody(
     gridOf(runtime, roomId),

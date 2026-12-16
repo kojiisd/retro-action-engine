@@ -206,11 +206,6 @@ class Estimate {
     return cells;
   }
 
-  private hasLadder(roomId: string): boolean {
-    const grid = this.gridOf(roomId);
-    return grid.collision.some((id) => grid.classById[id]?.ladder === true);
-  }
-
   /** Cells a rectangle (Fx) overlaps, as [col, row]. */
   private cellsOf(x: Fx, y: Fx, w: Fx, h: Fx): Array<readonly [number, number]> {
     const cells: Array<readonly [number, number]> = [];
@@ -240,7 +235,6 @@ class Estimate {
   } {
     if (!this.same) return { off: 'colliders' };
     const grid = this.gridOf(roomId);
-    if (this.hasLadder(roomId) && this.first.collider.w > this.T) return { off: 'wideOnLadder' };
     const gimmicks = this.gimmickCells(roomId);
     const closed = (col: number, row: number) => solidAt(grid, col, row, this.widest) === 'full';
     const starts: Array<readonly [number, number]> = [];

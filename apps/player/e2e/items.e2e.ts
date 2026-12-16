@@ -117,6 +117,7 @@ test.describe('items', () => {
   }) => {
     const errors = await open(page);
     const runtime = await loadSamplePack();
+    await shot(page, 'return-ring-floor');
     // Walk right from the start, past the save point and over the step after it, until the ring
     // is picked up.
     await page.keyboard.down('ArrowRight');

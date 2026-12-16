@@ -5,6 +5,7 @@ import {
   type Notice,
   type StartState,
   switchToCommand,
+  useItemCommand,
 } from '@retro-action-engine/core';
 import {
   ActionMap,
@@ -381,6 +382,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       party: state.party,
       switchCheck: (i) => session.switchCheck(i),
       items: state.inventory,
+      itemCheck: (id) => session.itemCheck(id),
       map: session.roomMap(),
     };
   };
@@ -419,6 +421,12 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       else if (effect?.kind === 'switch') {
         // The switch happens on the first tick after the menu closes (ADR-0020).
         session.queueCommand(switchToCommand(effect.member));
+        closeGame();
+      } else if (effect?.kind === 'useItem') {
+        // Used on the first tick after the menu closes, as a switch is (ADR-0030).
+        session.queueCommand(
+          useItemCommand(Object.keys(runtime.items ?? {}).indexOf(effect.itemId)),
+        );
         closeGame();
       }
     }

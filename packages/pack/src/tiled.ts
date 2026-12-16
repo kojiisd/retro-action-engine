@@ -346,6 +346,16 @@ export function importRoom(
   });
 
   if (!mainSeen) issues.error(file, ['layers'], 'a tile layer named "main" is required');
+  // The room's own properties: only `returnBlocked` (ADR-0030).
+  let returnBlocked = false;
+  (map.properties ?? []).forEach((p, i) => {
+    if (p.name === 'returnBlocked') {
+      if (typeof p.value === 'boolean') returnBlocked = p.value;
+      else issues.error(file, ['properties', i, 'value'], 'returnBlocked must be true or false');
+    } else {
+      issues.warn(file, ['properties', i], `room property "${p.name}" is not read; ignored`);
+    }
+  });
   if (issues.errors.length > errorsBefore) return undefined;
   // Draw order follows the convention, whatever the order in the file.
   renderLayers.sort(
@@ -364,6 +374,7 @@ export function importRoom(
     exits,
     ...(zones.length === 0 ? {} : { zones }),
     ...(enemies.length === 0 ? {} : { enemies }),
+    ...(returnBlocked ? { returnBlocked: true } : {}),
   };
   gimmickObjects.set(room, gimmicks);
   return room;

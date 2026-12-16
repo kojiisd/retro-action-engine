@@ -11,6 +11,11 @@
       "itemId": "map"
     },
     {
+      "id": "return-ring",
+      "type": "pickup",
+      "itemId": "return-ring"
+    },
+    {
       "id": "cracked-rock",
       "type": "breakable",
       "requiresAnyTag": ["break:rock"],

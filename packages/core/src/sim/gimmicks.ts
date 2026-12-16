@@ -30,8 +30,9 @@ export function bodyRect(world: World): FxRect {
 }
 
 /**
- * The body at a save point (ADR-0027): everyone at full HP (the downed get up), the point marked
- * to come back to, and on `up` from the ground a notice for the app to offer saving.
+ * The body at a save point (ADR-0027): everyone at full HP (the downed get up) unless it has
+ * `heals: false` (ADR-0030), the point marked to come back to, and on `up` from the ground a
+ * notice for the app to offer saving.
  */
 function touchSavePoint(
   world: World,
@@ -41,7 +42,7 @@ function touchSavePoint(
   notices: Notice[],
 ): void {
   const party = world.party;
-  if (party.hp.length > 0) {
+  if (party.hp.length > 0 && g.heals !== false) {
     party.hp = party.members.map((id) => runtime.characters[id]?.hp?.max ?? 0);
   }
   const spawnId = savePointSpawnId(g.objectId);

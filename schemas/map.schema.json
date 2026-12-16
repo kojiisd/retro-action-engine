@@ -51,6 +51,23 @@
         ]
       }
     },
+    "properties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {}
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "additionalProperties": {}
+      }
+    },
     "layers": {
       "type": "array",
       "items": {

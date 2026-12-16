@@ -378,6 +378,23 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
       if (item.heal !== undefined && rules.hp === undefined) {
         issues.error(file, [...where, 'heal'], 'heal needs rules.hp');
       }
+      // Used from the menu (ADR-0030): held, so not with heal, and named by a 1-byte index.
+      if (item.returnsToSavePoint === true) {
+        if (item.heal !== undefined) {
+          issues.error(
+            file,
+            [...where, 'returnsToSavePoint'],
+            'an item with heal is used on pickup and never held, so it cannot be used from the menu',
+          );
+        }
+        if (i > 0xff) {
+          issues.error(
+            file,
+            [...where, 'returnsToSavePoint'],
+            'only the first 256 items can be used from the menu',
+          );
+        }
+      }
       itemDefs[item.id] = {
         id: item.id,
         name: item.name,
@@ -387,6 +404,7 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
         sprite: item.sprite,
         ...(item.revealsMap === true ? { revealsMap: true } : {}),
         ...(item.heal === undefined ? {} : { heal: item.heal }),
+        ...(item.returnsToSavePoint === true ? { returnsToSavePoint: true } : {}),
       };
     });
   }

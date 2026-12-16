@@ -135,17 +135,30 @@ export function exitStep(
   );
   const exit = exits[index];
   if (exit === undefined) return false;
+  return startRoomChange(world, runtime, gridOf, exit);
+}
+
+/**
+ * Starts a room change (ADR-0018) to `to`: an exit's, or a return to the save point (ADR-0030).
+ * With no dark phase the party is in the new room at once, and the result is true.
+ */
+export function startRoomChange(
+  world: World,
+  runtime: PackRuntime,
+  gridOf: GridOf,
+  to: Pick<ExitDef, 'toRoomId' | 'spawnId' | 'kind' | 'effect'>,
+): boolean {
   const def = runtime.roomTransition ?? NO_TRANSITION_DEF;
-  const outTicks = exit.effect === 'fade' ? def.lockTicks >> 1 : 0;
+  const outTicks = to.effect === 'fade' ? def.lockTicks >> 1 : 0;
   world.transition = {
     phase: 'out',
     tick: 0,
     outTicks,
     inTicks: def.lockTicks - outTicks,
-    toRoomId: exit.toRoomId,
-    spawnId: exit.spawnId,
-    kind: exit.kind,
-    effect: exit.effect,
+    toRoomId: to.toRoomId,
+    spawnId: to.spawnId,
+    kind: to.kind,
+    effect: to.effect,
   };
   if (outTicks > 0) return false;
   arrive(world, runtime, gridOf);

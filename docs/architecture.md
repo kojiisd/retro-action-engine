@@ -137,7 +137,7 @@ sequenceDiagram
 
 | 順 | システム | 内容 |
 | --- | --- | --- |
-| 1 | `inputIntent` | `InputFrame` と操作感プロファイルから操作意図（移動方向、ジャンプ要求、攻撃要求、切替要求）を作る。先行入力はここで過去 N tick を参照する |
+| 1 | `inputIntent` | `InputFrame` と操作感プロファイルから操作意図（移動方向、ジャンプ要求、攻撃要求、切替要求）を作る。先行入力はここで過去 N tick を参照する。その前に、メニューからアイテムを使うコマンド（`COMMAND_USE_ITEM`）を見て、使えれば部屋の移動を始め、その tick は 1〜9 を行わない（M3-8、ADR-0030） |
 | 2 | `party` | 切替要求を `rules.party.switch` に従って処理する。cooldown、接地条件、配置 |
 | 3 | `controller` | 操作中キャラクターの状態機械（grounded / airborne / climb / hitstun）と速度の更新 |
 | 4 | `behavior` | 敵とギミックの宣言的状態機械（BehaviorSpec）を 1 ステップ進める（M3-4、ADR-0022。画面の外の敵とはじかれている敵は止まる）。`emit` は名前のついたイベントを起こし、`shootEvery` は弾を出す（ADR-0024、ADR-0026） |

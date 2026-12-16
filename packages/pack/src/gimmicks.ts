@@ -18,7 +18,7 @@ const PARAMS: Record<Type, { read: readonly string[]; later: readonly string[] }
   breakable: { read: ['requiresAnyTag', 'flag'], later: ['drops'] },
   switch: { read: ['setsFlag'], later: [] },
   gate: { read: ['requiresFlag'], later: ['requiresAnyTag', 'consumesItem'] },
-  savePoint: { read: [], later: [] },
+  savePoint: { read: ['heals'], later: [] },
 };
 /** Fields of a definition that are not parameters. */
 const META = ['id', 'type', 'sprite', 'frameOn'];
@@ -200,6 +200,9 @@ export function placeGimmicks(
         ...(def.sprite === undefined ? {} : { sprite: def.sprite }),
       };
     } else if (type === 'savePoint') {
+      // Touching it heals unless `heals` is false (ADR-0030).
+      const heals = param('heals') ?? true;
+      if (typeof heals !== 'boolean') fail('heals', 'heals must be true or false');
       // Never set: a save point stays (ADR-0027).
       placement = {
         objectId: obj.objectId,
@@ -207,6 +210,7 @@ export function placeGimmicks(
         rect,
         flag: defaultFlag,
         ...(def.sprite === undefined ? {} : { sprite: def.sprite }),
+        ...(heals === false ? { heals: false } : {}),
       };
     } else {
       const key = type === 'switch' ? 'setsFlag' : 'requiresFlag';

@@ -40,7 +40,7 @@ test.describe('keyboard', () => {
     const errors = await open(page);
     await page.waitForTimeout(300);
     await page.keyboard.press('Escape');
-    await expect.poll(() => menu(page)).toEqual({ level: 'top', top: 0, member: 0 });
+    await expect.poll(() => menu(page)).toEqual({ level: 'top', top: 0, member: 0, item: 0 });
     await page.keyboard.press('Escape');
     await expect.poll(() => menu(page)).toBeNull();
     expect(errors).toEqual([]);
@@ -52,7 +52,7 @@ test.describe('keyboard', () => {
     const errors = await open(page);
     await page.waitForTimeout(300);
     await page.keyboard.press('Enter');
-    await expect.poll(() => menu(page)).toEqual({ level: 'top', top: 0, member: 0 });
+    await expect.poll(() => menu(page)).toEqual({ level: 'top', top: 0, member: 0, item: 0 });
     // No time passes in the game.
     const tick = (await stats(page))?.tick;
     await page.waitForTimeout(300);
@@ -161,7 +161,7 @@ test.describe('gamepad', () => {
       await page.waitForTimeout(120);
     };
     await press(8);
-    await expect.poll(() => menu(page)).toEqual({ level: 'top', top: 0, member: 0 });
+    await expect.poll(() => menu(page)).toEqual({ level: 'top', top: 0, member: 0, item: 0 });
     await shot(page, 'menu-top-en');
     await press(13);
     await expect.poll(async () => (await menu(page))?.top).toBe(1);

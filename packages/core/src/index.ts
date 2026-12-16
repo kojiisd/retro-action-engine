@@ -45,6 +45,7 @@ export {
   actionBit,
   actionMask,
   COMMAND_SWITCH_TO,
+  COMMAND_USE_ITEM,
   EMPTY_FRAME,
   type InputFrame,
   isHeld,
@@ -53,6 +54,8 @@ export {
   mirrorFrame,
   switchTarget,
   switchToCommand,
+  useItemCommand,
+  useItemTarget,
 } from './input/frame';
 export {
   type AdvanceResult,
@@ -159,6 +162,7 @@ export {
   type UiState,
 } from './sim/sim';
 export { effectiveTags } from './sim/tags';
+export { type ItemCheck, itemCheck, itemUsable } from './sim/use-item';
 export { type ColliderFx, type EntityInit, EntityStore } from './world/entity-store';
 export {
   type AnimationState,

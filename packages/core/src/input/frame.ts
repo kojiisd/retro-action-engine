@@ -53,6 +53,22 @@ export function switchTarget(command: number | undefined): number | undefined {
   return command !== undefined && command >> 8 === COMMAND_SWITCH_TO ? command & 0xff : undefined;
 }
 
+/** Command kind: use the item given as the argument, its index in `items.json` (ADR-0030). */
+export const COMMAND_USE_ITEM = 2;
+
+/** The command that uses the item at `index` (0-255) in the pack's order. */
+export function useItemCommand(index: number): number {
+  if (!Number.isInteger(index) || index < 0 || index > 0xff) {
+    throw new RangeError(`useItemCommand: item index ${index} is out of range`);
+  }
+  return (COMMAND_USE_ITEM << 8) | index;
+}
+
+/** The item index of a use-item command, or undefined for any other command (or none). */
+export function useItemTarget(command: number | undefined): number | undefined {
+  return command !== undefined && command >> 8 === COMMAND_USE_ITEM ? command & 0xff : undefined;
+}
+
 export const EMPTY_FRAME: InputFrame = { held: 0, pressed: 0, released: 0 };
 
 export function actionBit(action: ActionId): number {

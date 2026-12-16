@@ -32,6 +32,17 @@
         "frame": "items/heart"
       },
       "heal": 30
+    },
+    {
+      "id": "return-ring",
+      "name": "@strings:item.return-ring",
+      "kind": "key",
+      "stack": 1,
+      "sprite": {
+        "atlas": "objects",
+        "frame": "items/return-ring"
+      },
+      "returnsToSavePoint": true
     }
   ]
 }

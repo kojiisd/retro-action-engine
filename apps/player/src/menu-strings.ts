@@ -1,4 +1,4 @@
-import type { SwitchCheck } from '@retro-action-engine/core';
+import type { ItemCheck, SwitchCheck } from '@retro-action-engine/core';
 
 /**
  * Text of the in-game menu (ADR-0020), drawn with the pack's pixel font: every character here
@@ -56,6 +56,8 @@ export interface MenuStrings {
   };
   /** The help line for a party member, by what a switch to them would do now. */
   readonly switch: Readonly<Record<SwitchCheck, string>>;
+  /** The help line for an item in the items list, by whether it can be used now (ADR-0030). */
+  readonly use: Readonly<Record<ItemCheck, string>>;
 }
 
 const JA: MenuStrings = {
@@ -68,7 +70,7 @@ const JA: MenuStrings = {
   },
   help: {
     party: 'なかまを みる・こうたい する',
-    items: 'もっている ものを みる',
+    items: 'もっている ものを みる・つかう',
     map: 'いま いる へやの ちず',
     settings: 'そうさや がめんを かえる',
     close: 'ゲームに もどる',
@@ -101,13 +103,21 @@ const JA: MenuStrings = {
     airborne: 'じめんで こうたい できます',
     cooldown: 'すこし まって ください',
   },
+  use: {
+    ok: 'えらぶと つかいます',
+    noUse: 'みる だけの ものです',
+    notHeld: 'もって いません',
+    noSavePoint: 'セーブポイントに ふれると つかえます',
+    blocked: 'ここでは つかえません',
+    busy: 'いまは つかえません',
+  },
 };
 
 const EN: MenuStrings = {
   items: { party: 'Party', items: 'Items', map: 'Map', settings: 'Settings', close: 'Close' },
   help: {
     party: 'See the party and switch',
-    items: 'See what you carry',
+    items: 'See and use what you carry',
     map: 'Map of this room',
     settings: 'Controls and display',
     close: 'Back to the game',
@@ -139,6 +149,14 @@ const EN: MenuStrings = {
     never: 'Cannot switch',
     airborne: 'Switch on the ground',
     cooldown: 'Wait a moment',
+  },
+  use: {
+    ok: 'Select to use',
+    noUse: 'Only to look at',
+    notHeld: 'Not carried',
+    noSavePoint: 'Touch a save point first',
+    blocked: 'Cannot use it here',
+    busy: 'Cannot use it now',
   },
 };
 

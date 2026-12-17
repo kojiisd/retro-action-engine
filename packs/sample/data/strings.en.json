@@ -4,5 +4,6 @@
   "item.pickaxe": "Pickaxe",
   "item.map": "Map",
   "title": "2D Retro Sample",
-  "item.heart": "Heart"
+  "item.heart": "Heart",
+  "item.return-ring": "Return Ring"
 }

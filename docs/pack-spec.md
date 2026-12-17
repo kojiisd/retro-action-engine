@@ -280,6 +280,7 @@ interface ItemDef {
   stack: number;            // 最大所持数
   sprite: { atlas: string; frame: string };
   revealsMap?: boolean;     // 持っていると、すべての部屋の行っていない画面も地図に見える（M3-6b、ADR-0020）
+  returnsToSavePoint?: boolean; // メニューの「もちもの」から使い、最後に触れたセーブポイントへ戻る。減らない。heal とは一緒に書けない。items.json の 256 番目まで（M3-8、ADR-0030）
 }
 ```
 
@@ -302,7 +303,7 @@ interface ItemDef {
 | `door` | `toRoomId`, `spawnId`, `effect` |
 | `gate` | `requiresFlag`（M3-3。立ったら開く）、`requiresAnyTag?` と `consumesItem?`（後で） |
 | `switch` | `setsFlag`（剣で叩いて一度だけ立てる） |
-| `savePoint` | なし（M3-5a、ADR-0027）。体が重なると全員の HP が最大になり（倒れていたメンバーも起きる）、全員倒れたときに戻る場所になる。地上で `up` を押すとセーブの窓が出る。読み込み時に、出現位置 `save:<objectId>`（箱の下端の中央）を部屋に足す |
+| `savePoint` | `heals?`（既定は `true`。`false` なら触れても HP を変えない。ADR-0030）（M3-5a、ADR-0027）。体が重なると全員の HP が最大になり（倒れていたメンバーも起きる）、全員倒れたときに戻る場所になる。地上で `up` を押すとセーブの窓が出る。読み込み時に、出現位置 `save:<objectId>`（箱の下端の中央）を部屋に足す |
 | `warp` | `toRoomId`, `spawnId`, `effect` |
 | `pickup` | `itemId`, `count`, `onceFlag?`（触れると拾う） |
 | `text` | `key` |
@@ -575,6 +576,8 @@ interface AudioDef {
 | `exits` | object | 出口 |
 
 規約外のレイヤ名は警告付きで無視する（`parallax-*` は将来の拡張用に予約）。
+
+マップ（部屋）のプロパティは `returnBlocked`（bool）だけを読む。`true` の部屋にいる間は、`returnsToSavePoint` のアイテムを使えない（ボスの部屋に付ける。M3-8、ADR-0030）。ほかのプロパティは警告付きで無視する。
 
 ### 5.3 タイルクラス（タイルセットの `class` とプロパティ）
 

@@ -5,13 +5,17 @@ import {
   attackTicks,
   type CharacterDef,
   createWorld,
+  EMPTY_FRAME,
   fromPx,
+  itemCheck,
   type Notice,
   type PackRuntime,
   roomMap,
   type StepOutput,
+  savePointSpawnId,
   script,
   step,
+  useItemCommand,
   type World,
 } from '@retro-action-engine/core';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -228,12 +232,15 @@ describe('packs/sample', () => {
     const drive = driver(world, runtime);
     const hub = runtime.rooms.hub;
     const rocks = hub?.gimmicks?.filter((g) => g.type === 'breakable') ?? [];
-    const pickaxe = hub?.gimmicks?.find((g) => g.type === 'pickup');
+    const pickaxe = hub?.gimmicks?.find((g) => g.type === 'pickup' && g.itemId === 'pickaxe');
     if (pickaxe === undefined || rocks.length !== 2) throw new Error('no pickaxe or rocks');
     const rockX = rocks[0]?.rect.x as number;
     // The rock fills the passage to the door: no way past it, even jumping.
     expect(drive.walkTo(rockX + fromPx(T * 3), 1500)).toBe(false);
     expect(drive.x()).toBeLessThan(rockX);
+    // On the way, past the save point, the return ring (ADR-0030; tested below).
+    expect(drive.notices).toEqual([{ kind: 'pickup', itemId: 'return-ring', count: 1 }]);
+    drive.notices.length = 0;
     // Without the pickaxe the sword does nothing to it.
     drive.swingAt(rockX);
     expect(rocks.every((r) => world.flags[r.flag] === undefined)).toBe(true);
@@ -248,7 +255,7 @@ describe('packs/sample', () => {
     drive.place(fromPx(26 * T + T / 2 + T * 2), fromPx(shelfRow * T));
     expect(drive.walkTo(pickaxe.rect.x + (pickaxe.rect.w >> 1), 600)).toBe(true);
     expect(drive.notices).toEqual([{ kind: 'pickup', itemId: 'pickaxe', count: 1 }]);
-    expect(world.inventory).toEqual({ pickaxe: 1 });
+    expect(world.inventory).toEqual({ 'return-ring': 1, pickaxe: 1 });
 
     // Back on the floor before the rock: one swing breaks both pieces, and the way is open.
     drive.place(rockX - fromPx(T * 4), fromPx(((hub?.heightTiles as number) - 1) * T));
@@ -265,7 +272,63 @@ describe('packs/sample', () => {
       'gimmicks/save',
       'items/map',
     ]);
-    expect(out?.ui.inventory).toEqual([{ id: 'pickaxe', count: 1 }]);
+    expect(out?.ui.inventory).toEqual([
+      { id: 'pickaxe', count: 1 },
+      { id: 'return-ring', count: 1 },
+    ]);
+  });
+
+  it('has the return ring just past the save point: it takes the party back there (ADR-0030)', () => {
+    const T = runtime.tileSize;
+    const entry = runtime.entry as { roomId: string; spawnId: string };
+    const start = { ...entry, seed: 1, feelProfile: runtime.feelDefault as string };
+    const world = createWorld(runtime, start);
+    const drive = driver(world, runtime);
+    const hub = runtime.rooms.hub;
+    const ring = hub?.gimmicks?.find((g) => g.type === 'pickup' && g.itemId === 'return-ring');
+    const save = hub?.gimmicks?.find((g) => g.type === 'savePoint');
+    if (hub === undefined || ring === undefined || save === undefined) {
+      throw new Error('no ring or save point in the hub');
+    }
+    expect(runtime.items?.['return-ring']?.returnsToSavePoint).toBe(true);
+    // On the floor of the first screen, after the save point: touched on the way to it.
+    expect(save.rect.x).toBeLessThan(ring.rect.x);
+    expect(ring.rect.x + ring.rect.w).toBeLessThanOrEqual(fromPx(runtime.display.width));
+    expect(ring.rect.y + ring.rect.h).toBe(save.rect.y + save.rect.h);
+    expect(itemCheck(world, runtime, 'return-ring')).toBe('notHeld');
+    expect(drive.walkTo(ring.rect.x + (ring.rect.w >> 1), 600)).toBe(true);
+    expect(drive.notices).toEqual([{ kind: 'pickup', itemId: 'return-ring', count: 1 }]);
+    const back = { roomId: 'hub', spawnId: savePointSpawnId(save.objectId) };
+    expect(world.respawn).toEqual(back);
+    expect(itemCheck(world, runtime, 'return-ring')).toBe('ok');
+    // Far off, in the cellar: back at the save point, the ring kept.
+    const far = createWorld(runtime, {
+      roomId: 'cellar',
+      spawnId: 'entry',
+      seed: 1,
+      feelProfile: start.feelProfile,
+      progress: {
+        activeIndex: 0,
+        hp: world.party.hp,
+        inventory: { 'return-ring': 1 },
+        flags: {},
+        visited: {},
+        respawn: back,
+      },
+    });
+    const index = Object.keys(runtime.items ?? {}).indexOf('return-ring');
+    const lock = runtime.roomTransition?.lockTicks ?? 0;
+    const frames = [
+      { ...EMPTY_FRAME, command: useItemCommand(index) },
+      ...script().build(lock + 1),
+    ];
+    driver(far, runtime).play(frames);
+    expect(far.roomId).toBe('hub');
+    const s = far.entities;
+    const slot = s.slotOf(far.party.entityId);
+    expect({ x: s.x[slot], y: s.y[slot] }).toEqual(hub.spawns[back.spawnId]);
+    expect(far.inventory).toEqual({ 'return-ring': 1 });
+    expect(Math.floor((s.x[slot] as number) / fromPx(T))).toBe(save.rect.x / fromPx(T));
   });
 
   it('has the map on the top right shelf: it shows every screen of the rooms (ADR-0020)', () => {

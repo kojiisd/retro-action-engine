@@ -30,6 +30,8 @@ export interface EngineStats {
   readonly party: UiState['party'];
   /** The room the party is in, and the phase of a room change in progress (ADR-0018). */
   readonly room: string;
+  /** The spawn the party came into the room at (a save point's after going back, ADR-0030). */
+  readonly spawn: string;
   readonly transition: 'none' | 'out' | 'in';
   /** The view's top-left in room px (ADR-0009). */
   readonly camera: { readonly x: number; readonly y: number };
@@ -150,6 +152,7 @@ export function createEngineHooks({
       activeCharacter: session.uiState.activeCharacterId,
       party: session.uiState.party,
       room: session.roomEntrance.roomId,
+      spawn: session.roomEntrance.spawnId,
       transition: session.transitionState?.phase ?? 'none',
       camera: session.camera,
       menu: menu?.() ?? null,

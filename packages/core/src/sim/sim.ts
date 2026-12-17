@@ -28,6 +28,7 @@ import { type RenderSnapshot, renderSnapshot } from './output';
 import { activeCharacter, canSwitch, isAlive, partyStep } from './party';
 import { applyProgress } from './progress';
 import { moveProjectiles, projectileHits, projectileTimerStep } from './projectiles';
+import { useItemStep } from './use-item';
 
 /** One party member in the HUD (ADR-0016). */
 export interface UiMember {
@@ -166,6 +167,13 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
     flipProgress(world);
     world.tick++;
     return output(world, runtime, false);
+  }
+  // An item used from the menu (ADR-0030): going back to a save point starts a room change, and
+  // the rest of the tick is skipped as on any tick of one.
+  const use = useItemStep(world, runtime, roomGrid, input.command);
+  if (use.used) {
+    world.tick++;
+    return output(world, runtime, use.entered);
   }
   const intent = inputIntent(world, input, currentFeel(world, runtime));
   const activeBefore = world.party.activeIndex;

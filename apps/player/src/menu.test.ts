@@ -1,4 +1,4 @@
-import type { SwitchCheck, UiMember } from '@retro-action-engine/core';
+import type { ItemCheck, SwitchCheck, UiMember } from '@retro-action-engine/core';
 import type { LoadedRuntime } from '@retro-action-engine/pack';
 import { localize, textWidth } from '@retro-action-engine/pack';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -27,6 +27,7 @@ function context(
   activeIndex = 0,
   items: MenuContext['items'] = [],
   map: MenuContext['map'] = MAP,
+  itemChecks: Readonly<Record<string, ItemCheck>> = {},
 ): MenuContext {
   return {
     members: runtime.rules.party.members,
@@ -34,6 +35,7 @@ function context(
     party: party([120, 84]),
     switchCheck: (i) => checks[i] ?? 'never',
     items,
+    itemCheck: (id) => itemChecks[id] ?? 'noUse',
     map,
   };
 }
@@ -64,7 +66,7 @@ describe('game menu (ADR-0020)', () => {
   it('moves up and down the top list, round the ends', () => {
     const ctx = context(['active', 'ok']);
     const start = openMenu(ctx);
-    expect(start).toEqual({ level: 'top', top: 0, member: 0 });
+    expect(start).toEqual({ level: 'top', top: 0, member: 0, item: 0 });
     expect(walk(start, ctx, ['up']).state.top).toBe(TOP_ITEMS.length - 1);
     expect(
       walk(
@@ -114,7 +116,7 @@ describe('game menu (ADR-0020)', () => {
       const strings = MENU_STRINGS[lang];
       for (const check of ['ok', 'active', 'down', 'never', 'airborne', 'cooldown'] as const) {
         const ctx = context(['active', check]);
-        const state: MenuState = { level: 'party', top: 0, member: 1 };
+        const state: MenuState = { level: 'party', top: 0, member: 1, item: 0 };
         const view = menuView(state, ctx, { runtime, ui, strings, language: lang, width, height });
         for (const r of view.rects) {
           expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= width && r.y + r.h <= height).toBe(true);
@@ -162,7 +164,7 @@ describe('game menu (ADR-0020)', () => {
     if (ui === undefined) throw new Error('the sample pack has no menu');
     const { width, height } = runtime.display;
     const itemsLine = TOP_ITEMS.indexOf('items');
-    const state: MenuState = { level: 'top', top: itemsLine, member: 0 };
+    const state: MenuState = { level: 'top', top: itemsLine, member: 0, item: 0 };
     const ids = Object.keys(runtime.items ?? {});
     expect(ids.length).toBeGreaterThan(0);
     for (const lang of ['ja', 'en'] as const) {
@@ -203,12 +205,59 @@ describe('game menu (ADR-0020)', () => {
     expect(walk(state, ctx, ['confirm'])).toEqual({ state, effects: [] });
   });
 
+  it('chooses an item to use, and uses only one that can be used now (ADR-0030)', () => {
+    const ui = runtime.ui;
+    if (ui === undefined) throw new Error('the sample pack has no menu');
+    const { width, height } = runtime.display;
+    const top: MenuState = { level: 'top', top: TOP_ITEMS.indexOf('items'), member: 0, item: 0 };
+    const held = [
+      { id: 'look', count: 1 },
+      { id: 'ring', count: 1 },
+    ];
+    const ctxOf = (ring: ItemCheck) =>
+      context(['active', 'ok'], 0, held, MAP, { look: 'noUse', ring });
+    const ctx = ctxOf('ok');
+    const inItems = walk(top, ctx, ['confirm']).state;
+    expect(inItems).toMatchObject({ level: 'items', item: 0 });
+    // Only to look at: nothing happens.
+    expect(walk(inItems, ctx, ['confirm']).effects).toEqual([]);
+    expect(walk(inItems, ctx, ['down', 'confirm']).effects).toEqual([
+      { kind: 'useItem', itemId: 'ring' },
+    ]);
+    // Round the ends, and back to the top list on cancel.
+    expect(walk(inItems, ctx, ['up']).state.item).toBe(1);
+    expect(walk(inItems, ctx, ['down', 'down']).state.item).toBe(0);
+    expect(walk(inItems, ctx, ['cancel']).state).toMatchObject({ level: 'top', top: top.top });
+    for (const check of ['notHeld', 'noSavePoint', 'blocked', 'busy'] as const) {
+      expect(walk(inItems, ctxOf(check), ['down', 'confirm']).effects).toEqual([]);
+    }
+    // The view: the list's line marked, the help line of the choice, a dim name when it
+    // cannot be used, all within the screen.
+    for (const lang of ['ja', 'en'] as const) {
+      const strings = MENU_STRINGS[lang];
+      const look = { runtime, ui, strings, language: lang, width, height };
+      for (const check of ['ok', 'noUse', 'notHeld', 'noSavePoint', 'blocked', 'busy'] as const) {
+        const view = menuView({ ...inItems, item: 1 }, ctxOf(check), look);
+        const ring = view.texts.find((t) => t.text === 'ring');
+        expect(ring?.color).toBe(
+          check === 'ok' || check === 'noUse' ? ui.colors.text : ui.colors.dim,
+        );
+        expect(view.texts.map((t) => t.text)).toContain(strings.use[check]);
+        // In the top list, marked over it, and as the window's heading.
+        expect(view.texts.filter((t) => t.text === strings.items.items)).toHaveLength(3);
+        for (const t of view.texts) {
+          expect(t.x + textWidth(ui.font, t.text), t.text).toBeLessThanOrEqual(width);
+        }
+      }
+    }
+  });
+
   it('draws the map of the room while its line is chosen (ADR-0020, M3-6b)', () => {
     const ui = runtime.ui;
     if (ui === undefined || ui.colors.map === undefined) throw new Error('no map colors');
     const colors = ui.colors.map;
     const { width, height } = runtime.display;
-    const state: MenuState = { level: 'top', top: TOP_ITEMS.indexOf('map'), member: 0 };
+    const state: MenuState = { level: 'top', top: TOP_ITEMS.indexOf('map'), member: 0, item: 0 };
     const look = { runtime, ui, strings: MENU_STRINGS.ja, language: 'ja', width, height };
     const cells = (map: MenuContext['map']) => {
       const view = menuView(state, context(['active', 'ok'], 0, [], map), look);

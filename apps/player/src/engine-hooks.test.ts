@@ -86,6 +86,7 @@ describe('window.__engine hooks', () => {
       activeCharacter: session.uiState.activeCharacterId,
       party: session.uiState.party,
       room: start.roomId,
+      spawn: start.spawnId,
       transition: 'none',
       camera: session.camera,
       menu: null,

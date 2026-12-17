@@ -11,6 +11,7 @@ import { type RenderSnapshot, renderSnapshot } from '../sim/output';
 import { activeCharacter, canSwitch, type SwitchCheck, switchCheck } from '../sim/party';
 import { progressOf } from '../sim/progress';
 import { createWorld, step, type UiState, uiInventory, uiParty } from '../sim/sim';
+import { type ItemCheck, itemCheck } from '../sim/use-item';
 import type { World } from '../world/world';
 
 /** Where live input comes from. `InputBuffer` (package `input`) fits this shape. */
@@ -103,6 +104,11 @@ export class GameSession {
   /** The progress of the game being played, for a save (ADR-0027). */
   progress(): Progress {
     return progressOf(this.world);
+  }
+
+  /** Whether the party can use item `itemId` from the menu now, and why not (ADR-0030). */
+  itemCheck(itemId: string): ItemCheck {
+    return itemCheck(this.world, this.runtime, itemId);
   }
 
   /** Whether the party can switch to member `index` now, and why not (ADR-0020). */

@@ -221,6 +221,8 @@ export const itemsSchema = z.object({
       revealsMap: z.boolean().optional(),
       // HP gained on picking it up; used at once, never held (ADR-0024).
       heal: z.int().positive().optional(),
+      // Used from the menu: back to the save point last touched, never used up (ADR-0030).
+      returnsToSavePoint: z.boolean().optional(),
     }),
   ),
 });

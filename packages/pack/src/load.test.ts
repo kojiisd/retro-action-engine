@@ -1393,6 +1393,68 @@ describe('loadPack: items, gimmicks and events (ADR-0021)', () => {
     ]);
   });
 
+  it('reads the return item, heals of save points and returnBlocked rooms (ADR-0030)', async () => {
+    const files = withGimmicks([
+      gimmick(21, 'stone', 48, 16, 16, 16),
+      gimmick(22, 'stone', 64, 16, 16, 16, [prop('heals', true)]),
+    ]);
+    (files['data/gimmicks.json'] as Json).gimmicks.push({
+      id: 'stone',
+      type: 'savePoint',
+      heals: false,
+      sprite: { atlas: 'objects', frame: 'rock' },
+    });
+    (files['data/items.json'] as Json).items.push({
+      id: 'ring',
+      name: 'Ring',
+      kind: 'key',
+      stack: 1,
+      sprite: { atlas: 'objects', frame: 'charm' },
+      returnsToSavePoint: true,
+    });
+    edit(files, 'rooms/start.tmj', (m) => {
+      m.properties = [prop('returnBlocked', true)];
+    });
+    const { runtime, warnings } = await loadPack(memoryFetch(files), BASE);
+    expect(runtime.items?.ring?.returnsToSavePoint).toBe(true);
+    expect(runtime.items?.coin?.returnsToSavePoint).toBeUndefined();
+    const room = runtime.rooms.start;
+    expect(room?.returnBlocked).toBe(true);
+    // The definition says no; the second object says yes (the object wins).
+    expect(room?.gimmicks?.find((g) => g.objectId === 21)?.heals).toBe(false);
+    expect(room?.gimmicks?.find((g) => g.objectId === 22)?.heals).toBeUndefined();
+    expect(warnings).toEqual([]);
+
+    const bad = withGimmicks([gimmick(21, 'stone', 48, 16, 16, 16, [prop('heals', 'yes')])]);
+    (bad['data/gimmicks.json'] as Json).gimmicks.push({
+      id: 'stone',
+      type: 'savePoint',
+      sprite: { atlas: 'objects', frame: 'rock' },
+    });
+    (bad['data/items.json'] as Json).items[1].heal = 5;
+    (bad['data/items.json'] as Json).items[1].returnsToSavePoint = true;
+    expect(await issuesOf(bad)).toEqual(
+      expect.arrayContaining([
+        'data/items.json#/items/1/returnsToSavePoint: an item with heal is used on pickup and never held, so it cannot be used from the menu',
+        'rooms/start.tmj#/layers/2/objects/1/properties/heals: heals must be true or false',
+      ]),
+    );
+    const badRoom = withGimmicks([]);
+    edit(badRoom, 'rooms/start.tmj', (m) => {
+      m.properties = [prop('returnBlocked', 'yes')];
+    });
+    expect(await issuesOf(badRoom)).toEqual([
+      'rooms/start.tmj#/properties/0/value: returnBlocked must be true or false',
+    ]);
+    const warned = withGimmicks([]);
+    edit(warned, 'rooms/start.tmj', (m) => {
+      m.properties = [prop('music', 'calm')];
+    });
+    expect((await loadPack(memoryFetch(warned), BASE)).warnings).toEqual([
+      'rooms/start.tmj#/properties/0: room property "music" is not read; ignored',
+    ]);
+  });
+
   it('reads items, gimmicks merged with their object, and the rules', async () => {
     const files = withGimmicks([
       gimmick(7, 'charm', 20, 20, 8, 8),

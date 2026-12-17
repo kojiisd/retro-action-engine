@@ -1,4 +1,5 @@
 import type {
+  ItemCheck,
   PackRuntime,
   RoomMap,
   SwitchCheck,
@@ -18,18 +19,20 @@ import type { MenuStrings } from './menu-strings';
 /**
  * The in-game menu (ADR-0020): which screen and which line is chosen, how the menu buttons move
  * that, and what to draw. Pure: the wiring (boot.ts) feeds the buttons and carries out the
- * effects (open the settings, close, send a switch command).
+ * effects (open the settings, close, send a switch or use-item command).
  */
 
 export const TOP_ITEMS = ['party', 'items', 'map', 'settings', 'close'] as const;
 export type TopItem = (typeof TOP_ITEMS)[number];
 
 export interface MenuState {
-  readonly level: 'top' | 'party';
+  readonly level: 'top' | 'party' | 'items';
   /** The line chosen in the top list. */
   readonly top: number;
   /** The member chosen in the party list. */
   readonly member: number;
+  /** The line chosen in the items list (ADR-0030). */
+  readonly item: number;
 }
 
 /** What a button does in the menu (ADR-0020: confirm or jump, cancel or attack, menu). */
@@ -38,7 +41,8 @@ export type MenuButton = 'up' | 'down' | 'confirm' | 'cancel' | 'menu';
 export type MenuEffect =
   | { readonly kind: 'close' }
   | { readonly kind: 'openSettings' }
-  | { readonly kind: 'switch'; readonly member: number };
+  | { readonly kind: 'switch'; readonly member: number }
+  | { readonly kind: 'useItem'; readonly itemId: string };
 
 /** What the menu needs to know about the game while it is open (the game is stopped). */
 export interface MenuContext {
@@ -49,13 +53,15 @@ export interface MenuContext {
   readonly switchCheck: (index: number) => SwitchCheck;
   /** The items held, in the pack's order (ADR-0021). */
   readonly items: readonly UiItem[];
+  /** Whether an item can be used now, and why not (ADR-0030). */
+  readonly itemCheck: (itemId: string) => ItemCheck;
   /** The map of the room the party is in (ADR-0020, M3-6b). */
   readonly map: RoomMap;
 }
 
 /** The menu as it opens: the top list, its first line; in the party, the active member. */
 export function openMenu(context: Pick<MenuContext, 'activeIndex'>): MenuState {
-  return { level: 'top', top: 0, member: context.activeIndex };
+  return { level: 'top', top: 0, member: context.activeIndex, item: 0 };
 }
 
 const wrap = (i: number, n: number) => ((i % n) + n) % n;
@@ -77,9 +83,27 @@ export function menuStep(
     if (item === 'party')
       return { state: { ...state, level: 'party', member: context.activeIndex } };
     if (item === 'settings') return { state, effect: { kind: 'openSettings' } };
-    // The items are only to look at for now (ADR-0021): they show while the line is chosen.
-    if (item === 'items' || item === 'map') return { state };
+    // The items show while the line is chosen; confirm goes into the list to use one (ADR-0030).
+    if (item === 'items') {
+      return context.items.length === 0
+        ? { state }
+        : { state: { ...state, level: 'items', item: 0 } };
+    }
+    if (item === 'map') return { state };
     return { state, effect: { kind: 'close' } };
+  }
+  if (state.level === 'items') {
+    const count = context.items.length;
+    if (button === 'cancel' || count === 0) return { state: { ...state, level: 'top' } };
+    if (button === 'up' || button === 'down') {
+      const item = wrap(state.item + (button === 'up' ? -1 : 1), count);
+      return { state: { ...state, item } };
+    }
+    const held = context.items[Math.min(state.item, count - 1)];
+    if (held !== undefined && context.itemCheck(held.id) === 'ok') {
+      return { state, effect: { kind: 'useItem', itemId: held.id } };
+    }
+    return { state };
   }
   // The party list.
   if (button === 'up' || button === 'down') {
@@ -157,10 +181,15 @@ export function menuView(
     texts.push({ x: margin + pad + cursorW, y, text: label, color: colors.text });
     if (chosen) cursor(margin + pad, y);
   });
-  // The party list keeps its item marked while it is open.
-  if (state.level === 'party') {
-    const y = margin + pad + TOP_ITEMS.indexOf('party') * line;
-    texts.push({ x: margin + pad + cursorW, y, text: strings.items.party, color: colors.accent });
+  // The party and items lists keep their line marked while they are open.
+  if (state.level !== 'top') {
+    const y = margin + pad + TOP_ITEMS.indexOf(state.level) * line;
+    texts.push({
+      x: margin + pad + cursorW,
+      y,
+      text: strings.items[state.level],
+      color: colors.accent,
+    });
   }
 
   // The content window, on the right, with the help line at its bottom.
@@ -213,7 +242,7 @@ export function menuView(
       }
     });
   }
-  if (state.level === 'top' && TOP_ITEMS[state.top] === 'items') {
+  if (state.level === 'items' || (state.level === 'top' && TOP_ITEMS[state.top] === 'items')) {
     const top = margin + pad;
     texts.push({ x: cx + pad, y: top, text: strings.items.items, color: colors.accent });
     const rowH = Math.max(line, ITEM_ICON + 2);
@@ -231,11 +260,18 @@ export function menuView(
       if (item.sprite !== undefined) {
         sprites.push({ x: cx + pad + cursorW, y: y + ((line - ITEM_ICON) >> 1), ...item.sprite });
       }
-      texts.push({ x: cx + pad + cursorW + ITEM_ICON + 4, y, text: item.name, color: colors.text });
+      // An item with a use is dim while it cannot be used (ADR-0030).
+      const check = context.itemCheck(held.id);
+      const color = check === 'noUse' || check === 'ok' ? colors.text : colors.dim;
+      texts.push({ x: cx + pad + cursorW + ITEM_ICON + 4, y, text: item.name, color });
       if (held.count > 1) {
         const count = `x${held.count}`;
         const countX = cx + cw - pad - textWidth(font, count);
         texts.push({ x: countX, y, text: count, color: colors.text });
+      }
+      if (state.level === 'items' && state.item === i) {
+        cursor(cx + pad, y + ((rowH - line) >> 1));
+        help = strings.use[check];
       }
     });
   }

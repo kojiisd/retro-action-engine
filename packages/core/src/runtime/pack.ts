@@ -145,6 +145,11 @@ export interface ItemDef {
    * never held.
    */
   readonly heal?: number;
+  /**
+   * Used from the menu, it takes the party back to the save point last touched (ADR-0030). It is
+   * never used up.
+   */
+  readonly returnsToSavePoint?: boolean;
 }
 
 /** One step of an enemy's state (ADR-0005, ADR-0022). Speeds in Fx per tick, distances in px. */
@@ -303,6 +308,8 @@ export interface GimmickPlacement {
    */
   readonly sprite?: { readonly atlas: string; readonly frame: string };
   readonly spriteOn?: { readonly atlas: string; readonly frame: string };
+  /** `savePoint`: false when touching it leaves HP as it is (ADR-0030). Absent is true. */
+  readonly heals?: boolean;
 }
 
 export type EventCondition =
@@ -410,6 +417,8 @@ export interface RoomData {
   readonly zones?: readonly EventZone[];
   /** Enemies placed in the room (ADR-0022), in the map's order. */
   readonly enemies?: readonly EnemyPlacement[];
+  /** Items that return to a save point cannot be used in the room (a boss's, ADR-0030). */
+  readonly returnBlocked?: boolean;
 }
 
 /** Images the renderer loads (`pack` resolves the paths). Core never reads them. */

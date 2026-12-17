@@ -11,7 +11,7 @@
   "tilewidth": 16,
   "tileheight": 16,
   "nextlayerid": 5,
-  "nextobjectid": 23,
+  "nextobjectid": 24,
   "tilesets": [
     {
       "firstgid": 1,
@@ -217,6 +217,24 @@
               "name": "gimmickId",
               "type": "string",
               "value": "map"
+            }
+          ]
+        },
+        {
+          "id": 23,
+          "name": "return-ring",
+          "type": "gimmick",
+          "x": 224,
+          "y": 448,
+          "width": 16,
+          "height": 16,
+          "rotation": 0,
+          "visible": true,
+          "properties": [
+            {
+              "name": "gimmickId",
+              "type": "string",
+              "value": "return-ring"
             }
           ]
         },

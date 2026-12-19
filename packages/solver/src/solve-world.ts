@@ -4,17 +4,30 @@ import {
   type CharacterDef,
   type CollisionGrid,
   canSwitch,
+  cloneWorld,
   closedCells,
   createWorld,
   FX_ONE,
+  hashWorld,
+  itemCheck,
   type PackRuntime,
   resolveFeel,
   roomGrid,
   type StartState,
+  useItemCommand,
   type World,
 } from '@retro-action-engine/core';
 import { FootholdIndex, mergeFootholds, standingOn } from './footholds';
-import { type Budget, groundMacros, jumpHolds, type Macro } from './macros';
+import {
+  type Budget,
+  groundMacros,
+  jumpHolds,
+  type Macro,
+  rests,
+  runFrames,
+  runMacro,
+  type Sim,
+} from './macros';
 import { measureHighestJump, measureRise } from './probe';
 import { explore, type MemberPlan, pathHelds, type SearchContext } from './search';
 import { DEFAULTS, ProofError } from './solve';
@@ -24,10 +37,11 @@ import type {
   RoomReach,
   SolverOptions,
   StageReport,
+  StageReturn,
   WorldOptions,
   WorldReport,
 } from './types';
-import { verifyFromStart } from './witness';
+import { verifyFromStart, WitnessError } from './witness';
 import { WorldProofs } from './world-proofs';
 
 /** `solveRoom`'s limits, and the stage limit (ADR-0029). */
@@ -85,6 +99,47 @@ function keyState(world: World): string {
  */
 const stageKey = (world: World, switching: boolean) =>
   `${world.roomId}|${world.party.spawnId}|${switching ? '' : world.party.activeIndex}|${keyState(world)}`;
+
+/**
+ * A way out of a stage that the search took (A-3c2): a landing in another stage, from the
+ * stage's entering world. `item`: through the return item (ADR-0030).
+ */
+interface StageEdge {
+  /** The stage key of the landing. */
+  readonly to: string;
+  /** Frames from the stage's entering world (`Stage.world`) to the landing. */
+  readonly helds: readonly number[];
+  readonly held: number;
+  readonly world: World;
+  readonly depth: number;
+  readonly item: boolean;
+}
+
+/** A landing reached from some world, with the frames that lead there. */
+interface Hop {
+  readonly helds: readonly number[];
+  readonly held: number;
+  readonly world: World;
+  readonly depth: number;
+}
+
+const sameState = (a: World, b: World) => {
+  const [ah, al] = hashWorld(a);
+  const [bh, bl] = hashWorld(b);
+  return ah === bh && al === bl;
+};
+
+/**
+ * The use-item command of the return item (ADR-0030) that would take the party to another room
+ * now, or undefined: the first item of the pack's order that the rules let the party use, when
+ * the respawn point is in another room (in its own room the item cannot leave the stage).
+ */
+function returnCommand(runtime: PackRuntime, world: World): number | undefined {
+  if (world.respawn === null || world.respawn.roomId === world.roomId) return undefined;
+  const ids = Object.keys(runtime.items ?? {});
+  const index = ids.findIndex((id) => itemCheck(world, runtime, id) === 'ok');
+  return index < 0 ? undefined : useItemCommand(index);
+}
 
 interface Stage {
   readonly id: number;
@@ -170,7 +225,9 @@ export function solveWorld(
   };
 
   const stages: Stage[] = [];
-  const stageReports: StageReport[] = [];
+  /** Per stage id: the ways out its search took (A-3c2). */
+  const edgesOf: StageEdge[][] = [];
+  const stageReports: Array<Omit<StageReport, 'return'>> = [];
   const byKey = new Map<string, number>();
   /** Per room, per run: the replay of the first time it was stood on. */
   const reachedRuns = new Map<
@@ -219,15 +276,8 @@ export function solveWorld(
     return best;
   };
   let solved = 0;
-  for (let stage = nextStage(); stage !== undefined && !budget.exhausted; stage = nextStage()) {
-    if (solved >= limits.maxStages) {
-      // Stages found but not solved: the report is not complete.
-      complete = false;
-      break;
-    }
-    solved++;
-    done[stage.id] = true;
-    for (const feature of features(stage.world)) seen.add(feature);
+  /** The search of one stage, from `world` (its entering world, or another one of the stage). */
+  const searchStage = (stage: Stage, world: World, held: number) => {
     const roomId = stage.world.roomId;
     const grid = roomGrid(runtime, roomId);
     const context: SearchContext = {
@@ -242,8 +292,47 @@ export function solveWorld(
       settle: true,
     };
     const keys = keyState(stage.world);
-    const leaves = (world: World) => world.roomId !== roomId || keyState(world) !== keys;
-    const search = explore(context, { world: stage.world, held: stage.held, leaves }, budget);
+    const leaves = (w: World) => w.roomId !== roomId || keyState(w) !== keys;
+    return explore(context, { world, held, leaves }, budget);
+  };
+  /**
+   * The return item used at a landing (ADR-0030, A-3c2): the room change to the respawn point,
+   * run until the body rests there. Undefined when the rules do not let the party use it.
+   */
+  const useReturnItem = (world: World, held: number): Hop | undefined => {
+    const command = returnCommand(runtime, world);
+    if (command === undefined) return undefined;
+    const sim: Sim = {
+      world: cloneWorld(world),
+      runtime,
+      held,
+      helds: [],
+      budget,
+      maxTicks: limits.maxMacroTicks,
+      settle: true,
+    };
+    macros++;
+    const outcome = runMacro(sim, { kind: 'useItem', command }, () => 0);
+    if (outcome.status === 'gameOver') gameOvers++;
+    if (outcome.status === 'timeout') timeouts++;
+    if (outcome.status !== 'landed') return undefined;
+    return { helds: sim.helds, held: sim.held, world: sim.world, depth: 1 };
+  };
+
+  for (let stage = nextStage(); stage !== undefined && !budget.exhausted; stage = nextStage()) {
+    if (solved >= limits.maxStages) {
+      // Stages found but not solved: the report is not complete.
+      complete = false;
+      break;
+    }
+    solved++;
+    done[stage.id] = true;
+    for (const feature of features(stage.world)) seen.add(feature);
+    const roomId = stage.world.roomId;
+    const grid = roomGrid(runtime, roomId);
+    const search = searchStage(stage, stage.world, stage.held);
+    const edges: StageEdge[] = [];
+    edgesOf[stage.id] = edges;
     complete &&= search.complete;
     nodes += search.nodes.length;
     macros += search.macros;
@@ -297,6 +386,7 @@ export function solveWorld(
 
     for (const hit of search.leaving) {
       const cause = hit.world.roomId === roomId ? 'state' : 'room';
+      edges.push({ ...hit, to: stageKey(hit.world, switching), item: false });
       addStage(
         hit.world,
         hit.held,
@@ -306,7 +396,139 @@ export function solveWorld(
         stage.macros + hit.depth,
       );
     }
+
+    // The return item, once per stage from its first landing (A-3c2): it goes to the respawn
+    // point from anywhere the rules allow, so where in the stage it is used does not matter.
+    if (root !== undefined) {
+      const used = useReturnItem(root.world, root.held);
+      if (used !== undefined) {
+        const helds = [...root.helds, ...used.helds];
+        edges.push({ ...used, helds, to: stageKey(used.world, switching), item: true });
+        addStage(
+          used.world,
+          used.held,
+          [...stage.helds, ...helds],
+          stage.id,
+          'item',
+          stage.macros + 1,
+        );
+      }
+    }
   }
+  if (budget.exhausted) complete = false;
+
+  // A-3c2: from each stage, a verified way back to the room the game starts in.
+  const home = start.roomId;
+  let returnsVerified = 0;
+  let returnSearches = 0;
+  /**
+   * The shortest chain of edges from stage `from` to a stage in the home room (breadth first,
+   * edges in the order the search found them), or undefined. Item edges only when `withItem`.
+   */
+  const routeFrom = (from: number, withItem: boolean): StageEdge[] | undefined => {
+    /** Per stage reached: the edge taken into it, and the stage it was taken from. */
+    const via = new Map<number, { readonly from: number; readonly edge: StageEdge } | null>([
+      [from, null],
+    ]);
+    const queue = [from];
+    for (let i = 0; i < queue.length; i++) {
+      const at = queue[i] as number;
+      if ((stages[at] as Stage).world.roomId === home) {
+        const path: StageEdge[] = [];
+        for (let step = via.get(at); step != null; step = via.get(step.from)) {
+          path.unshift(step.edge);
+        }
+        return path;
+      }
+      for (const edge of edgesOf[at] ?? []) {
+        if (edge.item && !withItem) continue;
+        const to = byKey.get(edge.to) as number;
+        if (via.has(to)) continue;
+        via.set(to, { from: at, edge });
+        queue.push(to);
+      }
+    }
+    return undefined;
+  };
+  /**
+   * One edge of a route, taken from `world` (a world of the edge's stage, maybe not the one the
+   * edge was found from): the edge itself when the worlds are the same; else its frames run again
+   * from `world`; else the stage searched again from `world`. Every result is exact.
+   */
+  const hopFrom = (stage: Stage, world: World, held: number, edge: StageEdge): Hop | undefined => {
+    if (sameState(world, stage.world)) return edge;
+    const sim: Sim = {
+      world: cloneWorld(world),
+      runtime,
+      held,
+      helds: [],
+      budget,
+      maxTicks: edge.helds.length,
+    };
+    if (
+      runFrames(sim, edge.helds) &&
+      rests(sim.world) &&
+      sim.world.transition.phase === 'none' &&
+      sim.world.down.phase === 'none' &&
+      stageKey(sim.world, switching) === edge.to
+    ) {
+      return { helds: sim.helds, held: sim.held, world: sim.world, depth: edge.depth };
+    }
+    returnSearches++;
+    const search = searchStage(stage, world, held);
+    nodes += search.nodes.length;
+    macros += search.macros;
+    // The search does not use the item: an item step that did not run again is not found here.
+    return search.leaving.find((h) => stageKey(h.world, switching) === edge.to);
+  };
+  /** Follows a route from the stage's entering world; the frames from the start of the game. */
+  const follow = (from: Stage, route: readonly StageEdge[]) => {
+    let at = from;
+    let world = from.world;
+    let held = from.held;
+    let depth = from.macros;
+    const helds = [...from.helds];
+    const ids = [from.id];
+    for (const edge of route) {
+      const hop = hopFrom(at, world, held, edge);
+      if (hop === undefined) return undefined;
+      helds.push(...hop.helds);
+      ({ world, held } = hop);
+      depth += hop.depth;
+      at = stages[byKey.get(edge.to) as number] as Stage;
+      ids.push(at.id);
+    }
+    return { helds, world, depth, ids };
+  };
+  const returnOf = (report: Omit<StageReport, 'return'>): StageReturn => {
+    const stage = stages[report.id] as Stage;
+    if (stage.world.roomId === home) return { status: 'home' };
+    // Without the item first: a stage the item alone gets out of is worth knowing.
+    for (const withItem of [false, true]) {
+      const route = routeFrom(stage.id, withItem);
+      if (route === undefined) continue;
+      const end = follow(stage, route);
+      if (end === undefined) continue;
+      const replay = verifyFromStart(runtime, start, end.helds, end.world);
+      if (end.world.roomId !== home) {
+        // Each step ends in the stage the route names, the last one in the home room.
+        throw new WitnessError(`the way back from stage ${stage.id} ends in ${end.world.roomId}`);
+      }
+      replaysVerified++;
+      returnsVerified++;
+      return {
+        status: 'verified',
+        route: end.ids,
+        usesItem: route.some((edge) => edge.item),
+        witness: { replay, ticks: end.world.tick, macros: end.depth },
+      };
+    }
+    return { status: 'notFound' };
+  };
+  const reports: StageReport[] = stageReports.map((report) => ({
+    ...report,
+    return: returnOf(report),
+  }));
   if (budget.exhausted) complete = false;
 
   const rooms: RoomReach[] = Object.keys(runtime.rooms)
@@ -355,7 +577,8 @@ export function solveWorld(
     start: { roomId: start.roomId, spawnId: start.spawnId, feelProfile: start.feelProfile },
     complete,
     rooms,
-    stages: stageReports,
+    stages: reports,
+    stuck: reports.filter((r) => r.return.status === 'notFound').map((r) => r.id),
     limits,
     stats: {
       stages: stageReports.length,
@@ -364,6 +587,8 @@ export function solveWorld(
       timeouts,
       gameOvers,
       replaysVerified,
+      returnsVerified,
+      returnSearches,
     },
     totals: { steps: budget.steps, ...elapsed },
   };

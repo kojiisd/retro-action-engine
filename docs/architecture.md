@@ -24,7 +24,7 @@
 
 ## 3. パッケージ構成と依存方向
 
-エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` と、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` だけに依存し、どこからも import されない。
+エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` 、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）と、一覧の OGP 画像を書き出す `scripts/ogp`（手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` だけに依存し、どこからも import されない。
 
 ```mermaid
 graph BT
@@ -70,6 +70,7 @@ graph BT
 | `apps/gallery` | `scripts/site`（`vite.config.ts` からのみ） | エンジンの全パッケージ | サイトのトップ（`/`）のゲーム一覧。`site.json` からカードを作る。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 | `scripts/site` | なし | エンジンと各アプリ（パッケージ名で呼ぶだけ） | `site.json` の検証と、サイト全体の組み立て（`pnpm site:build`。一覧をルートに、各ゲームを `play/<slug>/` に）。外部ゲーム（別リポジトリがアップロードする）はビルドせず、本番デプロイの除外（`external-keys.ts`）だけを出す |
 | `scripts/font` | なし | すべて | BDF のフォントから、パックのメニューのフォント画像と `ui.json` の文字の一覧を書き出す（ADR-0020） |
+| `scripts/ogp` | なし（Node の組み込みモジュールだけ） | すべて。外部ライブラリを依存に加えること | 一覧の OGP 画像（`apps/gallery/public/ogp.png`）を `scripts/ogp/ogp.json` とカードの画像から書き出す。画像の道具（satori、sharp）はリポジトリの依存にせず、版を固定してリポジトリの外の一時ディレクトリに入れ、実行時に読み込む（`--tools`）。フォント（Noto Sans JP）は実行のたびに Google Fonts から使う文字だけを取る |
 | `infra` | `aws-cdk-lib`、`constructs` | エンジンの全パッケージ | 証明書スタック（us-east-1、ACM）とメインスタック（S3 + CloudFront、Route 53 の Alias、OIDC、IAM ロール 2 本）。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 
 `core` のテスト用 fixture（`packages/core/src/test-support.ts`）は `@retro-action-engine/core/testing` として公開し、ほかのパッケージのテストから再利用できる。テスト以外のファイルからの import は dependency-cruiser で禁止する。
@@ -415,6 +416,7 @@ retro-action-engine/
 ├─ infra/                    # AWS CDK（ACM、S3 + CloudFront、Route 53、OIDC、IAM）。手順書は infra/README.md
 ├─ scripts/site/             # site.json の検証とサイト全体の組み立て（pnpm site:build）
 ├─ scripts/font/             # メニューのフォント画像の書き出し（手で動かす。ADR-0020）
+├─ scripts/ogp/              # 一覧の OGP 画像の書き出し（手で動かす。画像の道具はリポジトリの外に入れる）
 ├─ site.json                 # 一覧に載せるゲームと各ゲームの slug（公開情報。変更は所有者が確認）
 ├─ schemas/                  # zod から生成した JSON Schema（pnpm schema:emit。VS Code の補完は .vscode/settings.json）
 ├─ docs/                     # 本書、ADR、仕様

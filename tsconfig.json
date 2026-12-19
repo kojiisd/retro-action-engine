@@ -11,6 +11,7 @@
     { "path": "infra" },
     { "path": "apps/gallery" },
     { "path": "scripts/site" },
-    { "path": "scripts/font" }
+    { "path": "scripts/font" },
+    { "path": "scripts/ogp" }
   ]
 }

@@ -37,6 +37,7 @@ infra → aws-cdk-lib のみ（エンジンの全パッケージから独立）
 apps/gallery → scripts/site（ビルド設定のみ。エンジンには依存しない）
 scripts/site → なし（アプリはパッケージ名で呼ぶだけで import しない）
 scripts/font → なし（メニューのフォント画像を書き出す道具。どこからも import されない）
+scripts/ogp → なし（一覧の OGP 画像を書き出す道具。どこからも import されない。satori と sharp はリポジトリの外に入れて実行時に読み込む）
 pack-cli → core, pack（パックの検査と JSON Schema の書き出し。どこからも import されない）
 ```
 
@@ -117,6 +118,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 | `pnpm --filter @retro-action-engine/infra synth` | CDK の 2 スタックをプレースホルダー設定で synth（認証情報不要、CI と同じ） |
 | `pnpm pack:validate <dir>` | パックのディレクトリを検査する（`pack-cli validate`。ビルドしてから実行） |
 | `pnpm schema:emit` | `schemas/*.schema.json` を生成する（`pack-cli schema`）。pack のスキーマを変えたら実行してコミットする（`pack-cli` のテストが最新かを確かめる） |
+| `node scripts/ogp/src/build-ogp.ts --tools <dir>` | 一覧の OGP 画像（`apps/gallery/public/ogp.png`）を書き出す。`<dir>` には版を固定した satori と sharp を入れておく（手順は `build-ogp.ts` の先頭）。文言は `scripts/ogp/ogp.json`（公開情報なので変更は所有者の確認を取る。`apps/gallery/index.html` のメタタグと合わせる） |
 | `pnpm golden:update` | golden の再生成（`apps/player` の `vitest run src/golden --update`）。更新の手順は上の「テスト」 |
 | `pnpm e2e` | Playwright（`apps/player`）。`VITE_E2E_HOOKS=1` で `dist-e2e/` にビルドし、`vite preview` で配信して Chromium で実行する。この環境では Chromium が入っているので、そのまま動く |
 
@@ -132,7 +134,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 ## 現在の状態
 
 - M1-1（infra とプレビュー配備）は完了。AWS に適用済みで、受け入れ確認も済んでいる（2026-11-14）。
-  - 本番は `https://arcade.kojiisd.jp/`。トップは一覧（`apps/gallery`）、ゲームは `/play/2dsample/`（`apps/player`。サンプルパックのゲーム）と、外部ゲームの `/play/pocket-crown/`（別リポジトリの Flutter Web。一覧に出すのは最初のアップロードの後）。一覧のカード画像はプレイ画面のキャプチャ（`apps/gallery/public/images/2dsample.png`）。
+  - 本番は `https://arcade.kojiisd.jp/`。トップは一覧（`apps/gallery`）、ゲームは `/play/2dsample/`（`apps/player`。サンプルパックのゲーム）と、外部ゲームの `/play/pocket-crown/`（別リポジトリの Flutter Web。一覧に出すのは最初のアップロードの後）。一覧のカード画像はプレイ画面のキャプチャ（`apps/gallery/public/images/2dsample.png`）。一覧には OGP と X のカード用のメタタグがあり（`apps/gallery/index.html`、説明文は日英併記）、OGP 画像 `apps/gallery/public/ogp.png` は `scripts/ogp` で書き出す。
   - PR を作ると `/pr-<番号>/` にプレビューが出て、PR に URL がコメントされる。close で消え、reopen で戻る。`main` へのマージで本番に配信される。
   - `main` はルールセットで保護されている（PR 必須、`ci` 必須、force push と削除を禁止）。
   - infra（`infra/`）を変えたときだけ、所有者が手元で `cdk deploy` する。CloudFront Function を変えたら、手順書 9-0 の `test-function` で確認する。

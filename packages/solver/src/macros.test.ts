@@ -1,4 +1,4 @@
-import { actionMask, createWorld } from '@retro-action-engine/core';
+import { actionMask, createWorld, useItemCommand } from '@retro-action-engine/core';
 import { MODERN, RETRO } from '@retro-action-engine/core/testing';
 import { describe, expect, it } from 'vitest';
 import { edgeMacros, groundMacros, jumpHolds, runMacro, type Sim } from './macros';
@@ -103,5 +103,28 @@ describe('runMacro: switch', () => {
   it('is only listed when the party can switch', () => {
     expect(groundMacros(RETRO, [1]).some((macro) => macro.kind === 'switch')).toBe(false);
     expect(groundMacros(RETRO, [1], true).at(-1)).toEqual({ kind: 'switch' });
+  });
+});
+
+describe('the useItem macro (A-3c2)', () => {
+  it('counts only when the rules take the command', () => {
+    const rows = emptyRows(8, 6);
+    fill(rows, '#', 0, 7, 5);
+    const runtime = roomRuntime({ rows, tileSize: 16, spawn: [1, 4] });
+    const world = createWorld(runtime, { ...START, feelProfile: 'retro' });
+    const sim: Sim = {
+      world,
+      runtime,
+      held: 0,
+      helds: [],
+      budget: { steps: 0, maxSteps: 1000, exhausted: false },
+      maxTicks: 100,
+      settle: true,
+    };
+    // No such item and no save point touched: the command is dropped.
+    expect(runMacro(sim, { kind: 'useItem', command: useItemCommand(0) }, () => 0)).toEqual({
+      status: 'skipped',
+    });
+    expect(sim.helds).toEqual([useItemCommand(0) * 0x10000]);
   });
 });

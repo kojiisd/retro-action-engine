@@ -1,7 +1,14 @@
-import { type ReplayFile, roomGrid, runReplayHeadless } from '@retro-action-engine/core';
+import {
+  actionMask,
+  type ReplayFile,
+  roomGrid,
+  runReplayHeadless,
+  useItemCommand,
+} from '@retro-action-engine/core';
 import { WALKER } from '@retro-action-engine/core/testing';
 import { describe, expect, it } from 'vitest';
 import { FootholdIndex } from './footholds';
+import { commandOf, frameOf, heldOf } from './macros';
 import { solveRoom } from './solve';
 import { emptyRows, fill, roomRuntime, START } from './test-support';
 import { replayFromHelds, verifyWitness, WitnessError } from './witness';
@@ -66,6 +73,28 @@ describe('verifyWitness: the gate every reached foothold passes', () => {
     for (const [, held, pressed, released] of replay.frames) {
       expect(pressed & ~held).toBe(0);
       expect(released & held).toBe(0);
+    }
+  });
+});
+
+describe('replayFromHelds: frames with a command (A-3c2)', () => {
+  it('keeps the held mask and puts the command on its own frame', () => {
+    const jump = actionMask('jump');
+    const command = useItemCommand(3);
+    const replay = replayFromHelds(runtime, start, [
+      frameOf(jump),
+      frameOf(0, command),
+      frameOf(jump),
+    ]);
+    expect(replay.frames).toEqual([
+      [1, jump, jump, 0],
+      [1, 0, 0, jump, command],
+      [1, jump, jump, 0],
+    ]);
+    for (const held of [0, jump, 0xffff]) {
+      expect(heldOf(frameOf(held, command))).toBe(held);
+      expect(commandOf(frameOf(held, command))).toBe(command);
+      expect(frameOf(held)).toBe(held);
     }
   });
 });

@@ -25,6 +25,7 @@ export type {
   SolverOptions,
   SolveStats,
   StageReport,
+  StageReturn,
   Witness,
   WorldOptions,
   WorldReport,

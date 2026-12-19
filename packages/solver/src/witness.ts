@@ -11,6 +11,7 @@ import {
   type World,
 } from '@retro-action-engine/core';
 import { type FootholdIndex, standingOn } from './footholds';
+import { commandOf, heldOf } from './macros';
 import type { Foothold } from './types';
 
 /** Thrown when a path the search found does not replay: a solver bug, never a report entry. */
@@ -21,7 +22,10 @@ export class WitnessError extends Error {
   }
 }
 
-/** Turns held masks into a replay, with press and release edges as a device would produce. */
+/**
+ * Turns stored frames (held masks, with a command above them: `frameOf`) into a replay, with
+ * press and release edges as a device would produce.
+ */
 export function replayFromHelds(
   runtime: PackRuntime,
   start: StartState,
@@ -29,8 +33,11 @@ export function replayFromHelds(
 ): ReplayFile {
   const recorder = new Recorder();
   let previous = 0;
-  for (const held of helds) {
-    recorder.push({ held, pressed: held & ~previous, released: previous & ~held });
+  for (const frame of helds) {
+    const held = heldOf(frame);
+    const command = commandOf(frame);
+    const edges = { held, pressed: held & ~previous, released: previous & ~held };
+    recorder.push(command === 0 ? edges : { ...edges, command });
     previous = held;
   }
   return recorder.toFile(runtime, start);

@@ -30,7 +30,8 @@ export type MacroKind =
   | 'swing'
   | 'grab'
   | 'climb'
-  | 'letGo';
+  | 'letGo'
+  | 'useItem';
 
 /**
  * A run of adjacent tiles to stand on. Columns are inclusive. For one character, the tiles it
@@ -255,16 +256,35 @@ export interface RoomReach {
 }
 
 /**
+ * Whether the party gets back from a stage to the room the game starts in (A-3c2, ADR-0029):
+ * - `home`: the stage is in that room.
+ * - `verified`: a replay from the start of the game through the stage's first landing ends in
+ *   that room, checked with `runReplayHeadless`. `route` is the chain of stages it goes through
+ *   (this one first); `usesItem`: only the return item (ADR-0030) found a way back.
+ * - `notFound`: no way back within the macros and limits (a stuck stage, as far as the search
+ *   knows: not a proof).
+ */
+export type StageReturn =
+  | { readonly status: 'home' }
+  | {
+      readonly status: 'verified';
+      readonly route: readonly number[];
+      readonly usesItem: boolean;
+      readonly witness: Witness;
+    }
+  | { readonly status: 'notFound' };
+
+/**
  * A stage (ADR-0029): the party in a room with some key state, solved from the exact world of
  * its first landing. `start` is the start of the game; `room` began in another room through an
  * exit or a respawn; `state` began in the same room when the flags, items or respawn point
- * changed.
+ * changed; `item` began where the return item (ADR-0030) took the party (A-3c2).
  */
 export interface StageReport {
   readonly id: number;
   /** The stage it was found from; -1 for the start. */
   readonly parent: number;
-  readonly cause: 'start' | 'room' | 'state';
+  readonly cause: 'start' | 'room' | 'state' | 'item';
   readonly roomId: string;
   /** The spawn the room was entered at. */
   readonly spawnId: string;
@@ -277,6 +297,8 @@ export interface StageReport {
   readonly nodes: number;
   /** A verified replay from the start of the game to the stage's first landing. */
   readonly witness: Witness;
+  /** The way back to the room the game starts in (A-3c2). */
+  readonly return: StageReturn;
 }
 
 export interface WorldReport {
@@ -291,6 +313,8 @@ export interface WorldReport {
   readonly rooms: readonly RoomReach[];
   /** The stages solved, in the order they were solved (novelty first, ADR-0029). */
   readonly stages: readonly StageReport[];
+  /** Ids of the stages with no way back found (A-3c2: `return.status` is `notFound`). */
+  readonly stuck: readonly number[];
   readonly limits: SolveReport['limits'] & { readonly maxStages: number };
   readonly stats: {
     readonly stages: number;
@@ -302,6 +326,13 @@ export interface WorldReport {
     readonly gameOvers: number;
     /** Witness replays run through `runReplayHeadless` and checked. */
     readonly replaysVerified: number;
+    /** Ways back (A-3c2) verified, one per stage outside the home room at most. */
+    readonly returnsVerified: number;
+    /**
+     * Stages searched again while following a way back (A-3c2): the stored frames of a step did
+     * not replay from the world the route arrived with.
+     */
+    readonly returnSearches: number;
   };
   readonly totals: { readonly steps: number; readonly elapsedMs?: number };
 }

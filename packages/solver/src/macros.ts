@@ -48,7 +48,12 @@ export type Macro =
   /** On a ladder: climb one tile's length (or until the ladder lets go), then hold still. */
   | { readonly kind: 'climb'; readonly dir: 'up' | 'down' }
   /** On a ladder: let go with a hop (ADR-0019), steering `steer` until the body rests. */
-  | { readonly kind: 'letGo'; readonly steer: Dir };
+  | { readonly kind: 'letGo'; readonly steer: Dir }
+  /**
+   * Use an item from the menu (ADR-0030, A-3c2): one tick with nothing held and the use-item
+   * `command`. Only counts if a room change starts (the return item goes back to the save point).
+   */
+  | { readonly kind: 'useItem'; readonly command: number };
 
 const JUMP = actionMask('jump');
 const DOWN = actionMask('down');
@@ -114,8 +119,19 @@ export const isGrounded = (world: World) => (contactOf(world) & CONTACT_GROUNDED
 /** Standing, or holding on to a ladder (ADR-0019): the states a search node can be. */
 export const rests = (world: World) => isGrounded(world) || world.controller.climbing;
 
-/** Runs one tick with these buttons held. Edges follow from the previous tick, as on a device. */
-function tick(sim: Sim, held: number): void {
+/**
+ * One tick of a path, as the solver stores it: the held mask in the low 16 bits and a command
+ * (ADR-0020, ADR-0030) above them, 0 for none. Plain held masks are frames with no command.
+ */
+export const frameOf = (held: number, command = 0): number => held + command * 0x10000;
+export const heldOf = (frame: number): number => frame & 0xffff;
+export const commandOf = (frame: number): number => Math.floor(frame / 0x10000);
+
+/**
+ * Runs one tick with these buttons held (and a command, if any). Edges follow from the previous
+ * tick, as on a device.
+ */
+function tick(sim: Sim, held: number, command = 0): void {
   if (sim.budget.steps >= sim.budget.maxSteps) {
     sim.budget.exhausted = true;
     throw new Stop({ status: 'budget' });
@@ -123,10 +139,11 @@ function tick(sim: Sim, held: number): void {
   if (sim.helds.length >= sim.maxTicks) {
     throw new Stop({ status: 'timeout' });
   }
-  step(sim.world, { held, pressed: held & ~sim.held, released: sim.held & ~held }, sim.runtime);
+  const frame = { held, pressed: held & ~sim.held, released: sim.held & ~held };
+  step(sim.world, command === 0 ? frame : { ...frame, command }, sim.runtime);
   sim.budget.steps++;
   sim.held = held;
-  sim.helds.push(held);
+  sim.helds.push(frameOf(held, command));
   if (sim.world.gameOver) {
     throw new Stop({ status: 'gameOver' });
   }
@@ -178,6 +195,20 @@ function walk(sim: Sim, dir: Dir, bucketOf: (x: number) => number): boolean {
     if (bucketOf(x) !== startBucket || x === before) {
       return false;
     }
+  }
+}
+
+/**
+ * Runs stored frames on the sim, in place (A-3c2): a path found from one state, tried from
+ * another that shares its stage. Returns false when a limit or the game over stopped it.
+ */
+export function runFrames(sim: Sim, frames: readonly number[]): boolean {
+  try {
+    for (const frame of frames) tick(sim, heldOf(frame), commandOf(frame));
+    return true;
+  } catch (error) {
+    if (error instanceof Stop) return false;
+    throw error;
   }
 }
 
@@ -320,6 +351,20 @@ export function runMacro(sim: Sim, macro: Macro, bucketOf: (x: number) => number
         const went = sim.world.roomId !== room || sim.world.party.spawnId !== spawn;
         if (sim.world.transition.phase === 'none' && !went) {
           // No door here (or it is closed): the press only grabbed a ladder or did nothing.
+          return { status: 'skipped' };
+        }
+        break;
+      }
+      case 'useItem': {
+        if (!rests(sim.world) || busy(sim.world)) {
+          return { status: 'skipped' };
+        }
+        const room = sim.world.roomId;
+        const spawn = sim.world.party.spawnId;
+        tick(sim, 0, macro.command);
+        const went = sim.world.roomId !== room || sim.world.party.spawnId !== spawn;
+        if (sim.world.transition.phase === 'none' && !went) {
+          // The rules refused (ADR-0030): the command was dropped.
           return { status: 'skipped' };
         }
         break;

@@ -35,7 +35,7 @@ function chain(report: WorldReport, stage: StageReport): StageReport[] {
   return list;
 }
 
-describe('solveWorld: the sample pack (ADR-0029, A-3b)', () => {
+describe('solveWorld: the sample pack (ADR-0029, A-3b, A-3c2)', () => {
   it('gets back to the first room with the cellar gate open', async () => {
     const { runtime } = await loadPack(diskFetch, BASE);
     // One tile per horizontal step, and a stage limit: the sample's first room is large, and the
@@ -66,6 +66,17 @@ describe('solveWorld: the sample pack (ADR-0029, A-3b)', () => {
     expect(end.roomId).toBe('hub');
     expect(end.flags['cellar-gate-open']).toBe(true);
     expect(placeProblems(solved, report)).toEqual([]);
+
+    // A-3c2: no stuck stage. Every stage in the cellar gets back to the first room (through the
+    // switch and the warp), with a verified replay from the start of the game.
+    expect(report.stuck).toEqual([]);
+    const below = report.stages.filter((stage) => stage.roomId === 'cellar');
+    expect(below.length).toBeGreaterThan(0);
+    for (const stage of below) {
+      expect(stage.return.status).toBe('verified');
+      if (stage.return.status !== 'verified') continue;
+      expect(runReplayHeadless(stage.return.witness.replay, solved).world.roomId).toBe('hub');
+    }
 
     // A-3c1: both rooms have a region proof, but no height proof (the first room has enemies,
     // the cellar has water), so the floors not reached stay without a proof.

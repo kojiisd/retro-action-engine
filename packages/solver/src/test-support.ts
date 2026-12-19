@@ -250,6 +250,8 @@ export interface WorldRoomFixture {
   readonly exits?: readonly ExitDef[];
   readonly gimmicks?: readonly GimmickPlacement[];
   readonly zones?: readonly EventZone[];
+  /** The return item cannot be used in the room (ADR-0030). */
+  readonly returnBlocked?: boolean;
 }
 
 /** A rectangle of whole tiles, in Fx (tile size 16). */
@@ -305,6 +307,7 @@ export function worldRuntime(
       ...(room.exits === undefined ? {} : { exits: room.exits }),
       ...(room.gimmicks === undefined ? {} : { gimmicks: room.gimmicks }),
       ...(room.zones === undefined ? {} : { zones: room.zones }),
+      ...(room.returnBlocked === true ? { returnBlocked: true } : {}),
     };
   }
   return {

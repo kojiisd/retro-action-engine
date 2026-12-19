@@ -1,0 +1,12 @@
+{
+  "title": "Arcade",
+  "lines": [
+    { "text": "ブラウザで遊べるゲームの一覧です。", "size": 27 },
+    { "text": "Games you can play in your browser.", "size": 24 }
+  ],
+  "domain": "arcade.kojiisd.jp",
+  "cards": [
+    { "image": "apps/gallery/public/images/pocket-crown.webp", "pixelated": false },
+    { "image": "apps/gallery/public/images/2dsample.png", "pixelated": true }
+  ]
+}

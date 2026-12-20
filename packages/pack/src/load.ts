@@ -19,6 +19,8 @@ import { IssueList, PackLoadError, zodIssues } from './errors';
 import { checkGimmickDefs, placeGimmicks } from './gimmicks';
 import { PathError, packUrl, resolvePackPath } from './paths';
 import {
+  type AnalysisJson,
+  analysisSchema,
   atlasSchema,
   cameraSchema,
   charactersSchema,
@@ -60,8 +62,22 @@ export type FetchLike = (url: string) => Promise<{
 export type LoadedRuntime = PackRuntime &
   Required<Pick<PackRuntime, 'name' | 'entry' | 'feelDefault' | 'display' | 'input' | 'assets'>>;
 
+/** `analysis.json` as read (ADR-0031), with the pack path it was read from. */
+export interface LoadedAnalysis extends AnalysisJson {
+  readonly file: string;
+}
+
+export interface LoadOptions {
+  /**
+   * Also read and check `files.analysis` (ADR-0031). The game leaves it out; `pack-cli` reads it.
+   */
+  readonly analysis?: boolean;
+}
+
 export interface LoadedPack {
   readonly runtime: LoadedRuntime;
+  /** Only with `LoadOptions.analysis`, when the pack has the file. */
+  readonly analysis?: LoadedAnalysis;
   /** Problems that did not stop the load (ignored layers, for example). */
   readonly warnings: readonly string[];
 }
@@ -76,7 +92,11 @@ const roomIdOf = (path: string) => (path.split('/').pop() as string).replace(/\.
  * them, converts px to Fx and Tiled maps to rooms, and checks the references between files
  * (docs/pack-spec.md 8). Throws `PackLoadError` with every problem found.
  */
-export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<LoadedPack> {
+export async function loadPack(
+  fetchLike: FetchLike,
+  baseUrl: string,
+  options: LoadOptions = {},
+): Promise<LoadedPack> {
   const issues = new IssueList();
 
   const read = async (file: string): Promise<unknown> => {
@@ -158,6 +178,10 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     gimmicks: f.gimmicks === undefined ? undefined : path(f.gimmicks, ['gimmicks']),
     enemies: f.enemies === undefined ? undefined : path(f.enemies, ['enemies']),
     events: f.events === undefined ? undefined : path(f.events, ['events']),
+    analysis:
+      f.analysis === undefined || options.analysis !== true
+        ? undefined
+        : path(f.analysis, ['analysis']),
     credits: resolve('pack.json', manifest.credits, ['credits']),
   };
   const stringFiles = Object.entries(f.strings ?? {}).map(
@@ -876,7 +900,51 @@ export async function loadPack(fetchLike: FetchLike, baseUrl: string): Promise<L
     ...(stringFiles.length === 0 ? {} : { strings }),
     ...(uiDef === undefined ? {} : { ui: uiDef }),
   };
-  return { runtime, warnings: issues.warnings };
+  const analysisJson = await readParsed(files.analysis, analysisSchema);
+  if (analysisJson !== undefined && files.analysis !== undefined) {
+    checkAnalysis(issues, files.analysis, analysisJson, runtime);
+  }
+  issues.throwIfAny();
+  return {
+    runtime,
+    warnings: issues.warnings,
+    ...(analysisJson === undefined || files.analysis === undefined
+      ? {}
+      : { analysis: { ...analysisJson, file: files.analysis } }),
+  };
+}
+
+/** References of `analysis.json` (ADR-0031): the feel profile and the rooms, tiles in bounds. */
+function checkAnalysis(
+  issues: IssueList,
+  file: string,
+  analysis: AnalysisJson,
+  runtime: LoadedRuntime,
+): void {
+  if (analysis.feelProfile !== undefined && runtime.feel[analysis.feelProfile] === undefined) {
+    issues.error(file, ['feelProfile'], `no feel profile "${analysis.feelProfile}"`);
+  }
+  const roomOf = (list: string, i: number, roomId: string) => {
+    const room = runtime.rooms[roomId];
+    if (room === undefined) issues.error(file, ['allow', list, i, 'room'], `no room "${roomId}"`);
+    return room;
+  };
+  analysis.allow?.unreached?.forEach((entry, i) => {
+    const room = roomOf('unreached', i, entry.room);
+    if (room !== undefined && (entry.col >= room.widthTiles || entry.row >= room.heightTiles)) {
+      issues.error(
+        file,
+        ['allow', 'unreached', i],
+        `tile (${entry.col}, ${entry.row}) is outside "${entry.room}" (${room.widthTiles} x ${room.heightTiles})`,
+      );
+    }
+  });
+  analysis.allow?.noEntry?.forEach((entry, i) => {
+    roomOf('noEntry', i, entry.room);
+  });
+  analysis.allow?.stuck?.forEach((entry, i) => {
+    roomOf('stuck', i, entry.room);
+  });
 }
 
 /** `rules.hp` as core reads it: the soul's speed in Fx (ADR-0025). */

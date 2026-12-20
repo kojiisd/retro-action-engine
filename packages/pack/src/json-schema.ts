@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  analysisSchema,
   atlasSchema,
   cameraSchema,
   charactersSchema,
@@ -38,6 +39,7 @@ const FILE_SCHEMAS = {
   tileset: tilesetSchema,
   map: mapSchema,
   credits: creditsSchema,
+  analysis: analysisSchema,
 } as const;
 
 export type PackFileKind = keyof typeof FILE_SCHEMAS;

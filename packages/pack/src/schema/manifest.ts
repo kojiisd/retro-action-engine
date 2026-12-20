@@ -34,6 +34,8 @@ export const manifestSchema = z.object({
     audio: path.optional(),
     strings: z.record(z.string().min(1), path).optional(),
     ui: path.optional(),
+    /** Settings of the reachability check (ADR-0031). Read by `pack-cli`, not by the game. */
+    analysis: path.optional(),
   }),
   saveCompat: z.string().min(1),
   licenses: z.object({ code: z.string().min(1), assets: z.string().min(1) }),

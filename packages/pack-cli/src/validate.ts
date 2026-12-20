@@ -2,6 +2,7 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   type FetchLike,
+  type LoadedPack,
   loadPack,
   PackLoadError,
   PathError,
@@ -18,18 +19,21 @@ export interface ValidateResult {
   readonly warnings: readonly string[];
   /** Pack id and the number of rooms, when it loaded. */
   readonly summary?: { readonly id: string; readonly rooms: number };
+  /** The pack as loaded, with its `analysis.json` (ADR-0031), when it loaded. */
+  readonly pack?: LoadedPack;
 }
 
 /**
  * Checks a pack directory: everything `loadPack` checks (the shape of each file, references
- * between files, the credits of every image), then that every file `credits.json` lists exists.
+ * between files, the credits of every image, `analysis.json` when the pack has one), then that
+ * every file `credits.json` lists exists.
  * The second part needs the file system, so the loader in the browser does not do it.
  */
 export async function validatePack(dir: string): Promise<ValidateResult> {
   const { baseUrl, fetchLike } = dirSource(dir);
   let loaded: Awaited<ReturnType<typeof loadPack>>;
   try {
-    loaded = await loadPack(fetchLike, baseUrl);
+    loaded = await loadPack(fetchLike, baseUrl, { analysis: true });
   } catch (error) {
     if (error instanceof PackLoadError) return { errors: error.issues, warnings: [] };
     throw error;
@@ -39,6 +43,7 @@ export async function validatePack(dir: string): Promise<ValidateResult> {
     errors,
     warnings: loaded.warnings,
     summary: { id: loaded.runtime.id, rooms: Object.keys(loaded.runtime.rooms).length },
+    pack: loaded,
   };
 }
 

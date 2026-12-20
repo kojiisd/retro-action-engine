@@ -36,6 +36,7 @@
 | [ADR-0028](ADR-0028-game-over.md) | ゲームオーバーと、HP と所持品のスコープの取り下げ | M3-5b | Accepted |
 | [ADR-0029](ADR-0029-world-solver.md) | 部屋をまたぐ到達可能性（段の探索） | A-3 | Accepted |
 | [ADR-0030](ADR-0030-return-item.md) | 戻れるアイテム | M3-8 | Accepted |
+| [ADR-0031](ADR-0031-reach-check.md) | パックの到達可能性の検査 | A-4 | Accepted |
 
 ## 書式
 

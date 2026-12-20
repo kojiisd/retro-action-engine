@@ -262,7 +262,7 @@ export interface RoomReach {
  *   that room, checked with `runReplayHeadless`. `route` is the chain of stages it goes through
  *   (this one first); `usesItem`: only the return item (ADR-0030) found a way back.
  * - `notFound`: no way back within the macros and limits (a stuck stage, as far as the search
- *   knows: not a proof).
+ *   knows: not a proof). `explored` tells a decided one from one the limits left undecided.
  */
 export type StageReturn =
   | { readonly status: 'home' }
@@ -272,7 +272,15 @@ export type StageReturn =
       readonly usesItem: boolean;
       readonly witness: Witness;
     }
-  | { readonly status: 'notFound' };
+  | {
+      readonly status: 'notFound';
+      /**
+       * True when every stage reachable from this one was solved to the end within the limits
+       * and none leads to the home room (A-4): stuck as far as the macros go. False when a limit
+       * left a stage out, so a way back may be there (undecided).
+       */
+      readonly explored: boolean;
+    };
 
 /**
  * A stage (ADR-0029): the party in a room with some key state, solved from the exact world of
@@ -313,7 +321,10 @@ export interface WorldReport {
   readonly rooms: readonly RoomReach[];
   /** The stages solved, in the order they were solved (novelty first, ADR-0029). */
   readonly stages: readonly StageReport[];
-  /** Ids of the stages with no way back found (A-3c2: `return.status` is `notFound`). */
+  /**
+   * Ids of the stages with no way back found (A-3c2: `return.status` is `notFound`), decided or
+   * not (`return.explored`).
+   */
   readonly stuck: readonly number[];
   readonly limits: SolveReport['limits'] & { readonly maxStages: number };
   readonly stats: {

@@ -194,6 +194,7 @@ A-3c1 の結果: 2 つの部屋とも開いた領域の証明はあるが、高�
 
 - `stages[].return`: `home`（開始の部屋の段）、`verified`（`route` は通る段の id の列、`usesItem`、`witness` はゲームの開始から開始の部屋に戻るまでの検証済みのリプレイ）、`notFound`（マクロと上限の範囲で見つからなかった。証明ではない）。
 - `stuck`: `return` が `notFound` の段の id。
+- `notFound` の `explored`（A-4、ADR-0031）: その段から段のグラフでたどれる段がすべて最後まで探索され、全体の予算も尽きておらず、それでも経路が無いとき `true`。`false` は上限で解かなかった段のせいかもしれない詰み。`pack-cli reach` は `true` だけを失敗にする。
 - `stats.returnsVerified`（検証した戻る経路の数）、`stats.returnSearches`（経路をたどる途中で段を探索し直した回数）。
 - `complete: false` のとき、`notFound` は上限で解かなかった段のせいかもしれない。
 - 段の中の落とし穴（同じ段の中で、段の最初の着地からは行けるが戻れない場所）は見ない。段を単位にして「段の最初の着地から」戻れるかだけを調べる。部屋 1 つの中の「戻れるか」は `solveRoom` の `return`（ADR-0015）。

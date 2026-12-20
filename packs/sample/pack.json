@@ -42,7 +42,8 @@
       "ja": "data/strings.ja.json",
       "en": "data/strings.en.json"
     },
-    "ui": "data/ui.json"
+    "ui": "data/ui.json",
+    "analysis": "data/analysis.json"
   },
   "saveCompat": ">=0.1.0 <0.2.0",
   "licenses": {

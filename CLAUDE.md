@@ -38,7 +38,7 @@ apps/gallery → scripts/site（ビルド設定のみ。エンジンには依存
 scripts/site → なし（アプリはパッケージ名で呼ぶだけで import しない）
 scripts/font → なし（メニューのフォント画像を書き出す道具。どこからも import されない）
 scripts/ogp → なし（一覧の OGP 画像を書き出す道具。どこからも import されない。satori と sharp はリポジトリの外に入れて実行時に読み込む）
-pack-cli → core, pack（パックの検査と JSON Schema の書き出し。どこからも import されない）
+pack-cli → core, pack, solver（パックの検査、到達可能性の検査、JSON Schema の書き出し。どこからも import されない）
 ```
 
 | パッケージ | してはいけないこと |
@@ -117,6 +117,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 | `pnpm site:build` | サイト全体を `dist-site/` に組み立てる（ルートに一覧、`play/<slug>/` に各ゲーム）。`SITE_BASE` で base を指定（既定 `/`、プレビューは `/pr-<n>/`） |
 | `pnpm --filter @retro-action-engine/infra synth` | CDK の 2 スタックをプレースホルダー設定で synth（認証情報不要、CI と同じ） |
 | `pnpm pack:validate <dir>` | パックのディレクトリを検査する（`pack-cli validate`。ビルドしてから実行） |
+| `pnpm pack:reach <dir>` | パックの到達可能性を検査する（`pack-cli reach`。`validate` の後に `solveWorld` を回し、パックの `data/analysis.json` の例外と突き合わせる。ADR-0031）。CI はサンプルパックで実行する（約 15 秒） |
 | `pnpm schema:emit` | `schemas/*.schema.json` を生成する（`pack-cli schema`）。pack のスキーマを変えたら実行してコミットする（`pack-cli` のテストが最新かを確かめる） |
 | `node scripts/ogp/src/build-ogp.ts --tools <dir>` | 一覧の OGP 画像（`apps/gallery/public/ogp.png`）を書き出す。`<dir>` には版を固定した satori と sharp を入れておく（手順は `build-ogp.ts` の先頭）。文言は `scripts/ogp/ogp.json`（公開情報なので変更は所有者の確認を取る。`apps/gallery/index.html` のメタタグと合わせる） |
 | `pnpm golden:update` | golden の再生成（`apps/player` の `vitest run src/golden --update`）。更新の手順は上の「テスト」 |
@@ -149,6 +150,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - A-3b（剣とはしご）も実装済み（ADR-0029 の「剣とはしご」）: マクロの `swing`（左右。`breakable` か `switch` のある部屋で、攻撃のアニメーションを持つメンバーだけ）、`grab`、`climb`（1 タイルぶん）、`letGo`。節点は「地上に立つか、はしごにつかまっている」（`rests`。キーに印）。段は「新しい特徴」の多い順に解き（特徴は部屋と組にしたフラグ、所持品、戻る場所）、`maxStages` は解いた段の数。証拠は `withoutEnemies(runtime)` で再生する。サンプルパックは 8 段で最後まで（つるはし → 岩 → 地下 → スイッチ → ワープで戻る）解ける（`packages/solver/src/sample.test.ts`、1 タイルの刻みで約 20 秒）。solver のテストファイルだけは `pack` を import してよい（`.dependency-cruiser.cjs` の `testAllowed`）。サンプルパックには、ジャンプ（最高 38.25 px）より高い通り抜け床が 4 つある。地下の 2 つは届かず、最初の部屋の 2 つは敵のはじかれ（頂点で当たると最大 49.5 px）で届く可能性がある（ADR-0029 の要確認）。
 - A-3c1（部屋をまたぐ「不可能」の証明）も実装済み（ADR-0029 の「部屋をまたぐ「不可能」の証明」）: `WorldProofs`（`packages/solver/src/world-proofs.ts`）。全部のタグ（メンバーとすべてのアイテムの `grants`）、開いた `breakable` と `gate`（その上にも立てる）、要件を無視した出口で広げた見積もりから、入り口（開始、出口の行き先、セーブポイント、セーブの戻る場所）を不動点で集め、`noEntry`、`enclosed`、`tooHigh`（はしごと離れるジャンプの上限 `measureHopBound` を含む）を `rooms[].footholds` の `blocker` に付ける。敵、媒体、`edge` から入る部屋では高さの証明を出さない（所有者の判断。`rooms[].proofs` の `heightOff`）。サンプルパックでは高さの証明が出ず、届かない床 4 つに証明は付かない（4 つは飾りとして残す。所有者の判断、2026-12-15）。
 - A-3c2（詰みの検出）も実装済み（ADR-0029 の「詰みの検出（A-3c2）」。所有者の判断、2026-12-19）: 詰みは「ゲームの開始の部屋に戻れない段」（詰み自体は許容）。段を出る着地を段から段への辺として残し、戻れるアイテム（ADR-0030）は段ごとに 1 回、段の最初の着地で実際に使う（マクロの `useItem`。入力列の 1 tick はボタンの 16 bit の上にコマンドを載せた数で、リプレイでは `InputFrame.command`）。段のグラフで最短の経路（まずアイテムなし）を探し、各辺を「同じ `World` ならそのまま、違えば入力を流し直し、だめなら段を探索し直す」でつなぎ、ゲームの開始からの 1 本のリプレイで検証する。報告は `stages[].return`（`home`、`verified` と `route`、`usesItem`、`notFound`）と `stuck`。倒れて戻る場所に戻るのも数える。証明（どう入力しても戻れない）と段の中の落とし穴は作っていない（`docs/solver-handoff.md`）。サンプルパックに詰みは無い。
+- A-4（パックの到達可能性の検査）は実装済み（ADR-0031。所有者の判断、2026-12-20）: `pack-cli reach <dir>`（`packages/pack-cli/src/reach.ts`。`validate` とは別のコマンドで、最初に同じ検査をする）。設定と意図した例外はパックの `data/analysis.json`（`files.analysis`、任意。ゲームは読まず、`loadPack` は `{ analysis: true }` のときだけ読む）: `feelProfile`、`limits`（`xStepPx` など）、`allow` の `unreached`（部屋と床のタイル 1 つ）、`noEntry`、`stuck`（部屋）。どれにも `note` が要る。失敗は入れない部屋、立てない足場、調べきった詰み（ソルバーの `notFound` の `explored: true`）で、上限の打ち切りと調べきれなかった詰みは警告。CI は Build の後に `pnpm pack:reach packs/sample`（retro、1 タイルの刻み、10 段。飾りの床 4 つを例外に書いた）。
 - M4-1（スキーマの完成、`pack-cli`）は実装済み（ADR-0006 の「CLI」と改訂履歴。所有者の判断、2026-12-14）: `packages/pack-cli`（`core` と `pack` だけ、Vite の SSR ビルドで `dist/bin/main.js`）。`validate <dir>`（`loadPack` と同じ検査 + `credits.json` に書いたファイルの実在。URL は M4-2）と `schema`（`pack` の `packJsonSchemas()`、`z.toJSONSchema` の入力側、`$id` なし）。生成物の `schemas/` はコミットし、`pack-cli` のテストが最新かを確かめる（Biome の対象外）。VS Code の補完は `.vscode/settings.json` の `json.schemas`（パックの JSON に `$schema` は書かない）。`credits.json` はスキーマで検査し、パックが使う画像にはすべて項目が要る（`loadPack`）。JSON Schema に書けないので、pack のスキーマに `z.custom` は使わない。
 - M1-5（Phaser 描画、サンプルパック、キーボードとゲームパッド、Playwright smoke）は実装済み:
   - `pack`: zod のスキーマ、Tiled の取り込み、`loadPack(fetchLike, baseUrl)`（エラーは `file#/pointer: message` でまとめて報告、パック外のパスは拒否）。

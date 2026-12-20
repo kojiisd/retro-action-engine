@@ -44,7 +44,8 @@ pack-root/
 │  ├─ camera.json
 │  ├─ audio.json
 │  ├─ strings.ja.json
-│  └─ strings.en.json
+│  ├─ strings.en.json
+│  └─ analysis.json      # 任意。到達可能性の検査の設定（ゲームは読まない）
 ├─ credits.json
 └─ LICENSE
 ```
@@ -63,7 +64,7 @@ pack-root/
 | `display.orientation` | `"landscape" \| "portrait" \| "any"` | ○ | 推奨する画面向き |
 | `tileSize` | int | ○ | タイルの一辺（px）。全部屋で共通 |
 | `entry.roomId` / `entry.spawnId` | string | ○ | 新規ゲームの開始位置 |
-| `files.*` | path | ○ | 各データファイルのパス（下記）。`rooms`、`tilesets`、`atlases`、`characters`、`rules`、`feel`、`input` は必須。`camera`、`enemies`、`items`、`gimmicks`、`audio`、`strings`、`ui` は任意（敵やアイテムの無いパックもある。M1-5 の時点で読むのは必須のものだけで、`camera` は形だけ検査する） |
+| `files.*` | path | ○ | 各データファイルのパス（下記）。`rooms`、`tilesets`、`atlases`、`characters`、`rules`、`feel`、`input` は必須。`camera`、`enemies`、`items`、`gimmicks`、`audio`、`strings`、`ui`、`analysis` は任意（敵やアイテムの無いパックもある。M1-5 の時点で読むのは必須のものだけで、`camera` は形だけ検査する） |
 | `saveCompat` | semver range | ○ | この版が読み込めるセーブの `packVersion` の範囲 |
 | `licenses.code` / `licenses.assets` | SPDX | ○ | パック自体のライセンス |
 | `credits` | path | ○ | `credits.json` |
@@ -556,6 +557,25 @@ interface AudioDef {
 - フォントに無い文字は `?` の字形で描く。
 - タイトル画面の項目は「はじめる」と「せってい」（文言はアプリ側）。「はじめる」で `entry` から新しく始める。
 
+### 4.12 `analysis.json`（任意、A-4、ADR-0031）
+
+到達可能性の検査（`pnpm pack:reach <dir>`、`pack-cli reach`）の設定と、意図した例外。ゲームは読まない。`pack-cli` が読み込み時と同じ形で検査する（`validate` も）。
+
+```jsonc
+{
+  "feelProfile": "retro",          // 任意。解く操作感。無ければ feel.json の既定
+  "limits": { "xStepPx": 16, "maxStages": 10 }, // 任意。横の刻み（px）、段、節点（maxNodes）、step（maxSteps）の上限
+  "allow": {                       // 任意。失敗にしないもの。どの項目にも理由のメモ（note）が要る
+    "unreached": [{ "room": "hub", "col": 30, "row": 6, "note": "飾りの床" }], // 足場は床のタイル 1 つで指す
+    "noEntry": [{ "room": "secret", "note": "次の版で入口を作る" }],
+    "stuck": [{ "room": "pit", "note": "落ちたら戻れない作り" }]
+  }
+}
+```
+
+- 失敗にするのは、入れない部屋、立てない足場、調べきった詰み（開始の部屋に戻れない段）。上限で打ち切ったことと、調べきれなかった詰みは警告。
+- `room` はパックにある部屋、タイルは部屋の中、`feelProfile` は `feel.json` にあるものでないと読み込み時のエラー。足場の無い場所を指す `unreached` の項目は `reach` の失敗。
+
 ## 5. 部屋（Tiled 1.11 系 JSON）
 
 ### 5.1 制約
@@ -698,6 +718,7 @@ Tiled の外部タイルセット形式をそのまま使う。`image` はタイ
 6. `feel.json` にプロファイルを 1 つ以上書く。
 7. `pnpm pack:validate <dir>`（`pack-cli validate`）で検証する。エディタの補完には `schemas/*.schema.json`（`pnpm schema:emit` で生成）を使う。
 8. `credits.json` を埋める。
+9. `pnpm pack:reach <dir>`（`pack-cli reach`）で、入れない部屋、立てない足場、戻れない状態が無いかを確かめる。意図したものは `analysis.json` に書く。
 
 ## 13. 付録: サンプルパックの部屋構成（M1〜M3 の題材）
 

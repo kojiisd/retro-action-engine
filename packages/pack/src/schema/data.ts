@@ -451,3 +451,38 @@ export const creditsSchema = z.object({
     }),
   ),
 });
+
+// ---- analysis.json (ADR-0031) ----
+
+const exception = { room: z.string().min(1), note: z.string().min(1) };
+
+/**
+ * `analysis.json` (ADR-0031, A-4): settings of the reachability check (`pack-cli reach`) and the
+ * places the pack means to be out of reach or one way. The game does not read it.
+ */
+export const analysisSchema = z.object({
+  /** The feel profile to solve with. Default: the default of `feel.json`. */
+  feelProfile: z.string().min(1).optional(),
+  limits: z
+    .object({
+      /** Horizontal step of the search, in px. Default: an eighth of a tile. */
+      xStepPx: z.int().positive().optional(),
+      maxStages: z.int().positive().optional(),
+      maxNodes: z.int().positive().optional(),
+      maxSteps: z.int().positive().optional(),
+    })
+    .optional(),
+  allow: z
+    .object({
+      /** Footholds meant to be out of reach: the room and one tile of the floor, with the reason. */
+      unreached: z
+        .array(z.object({ ...exception, col: z.int().nonnegative(), row: z.int().nonnegative() }))
+        .optional(),
+      /** Rooms meant to be never entered. */
+      noEntry: z.array(z.object(exception)).optional(),
+      /** Rooms the party is meant to be stuck in (no way back to the room the game starts in). */
+      stuck: z.array(z.object(exception)).optional(),
+    })
+    .optional(),
+});
+export type AnalysisJson = z.infer<typeof analysisSchema>;

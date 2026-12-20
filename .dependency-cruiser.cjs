@@ -34,11 +34,12 @@ const LAYERS = {
     allowed: ['core'],
     testAllowed: ['pack'],
   },
-  // Pack tools on the command line (`validate`, `schema`, ADR-0006). Nothing imports it.
+  // Pack tools on the command line (`validate`, `schema`, ADR-0006; `reach`, ADR-0031). Nothing
+  // imports it.
   'pack-cli': {
     dir: 'packages/pack-cli',
     name: '@retro-action-engine/pack-cli',
-    allowed: ['core', 'pack'],
+    allowed: ['core', 'pack', 'solver'],
   },
   player: {
     dir: 'apps/player',

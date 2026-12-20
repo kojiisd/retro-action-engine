@@ -45,6 +45,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Where the party can go in the sample pack: rooms, floors and ways back (ADR-0031).
+      - name: Reachability
+        run: pnpm pack:reach packs/sample
+
       # Assembles the whole site (gallery at the root, games under play/<slug>/) as deploys do.
       - name: Site build
         run: pnpm site:build

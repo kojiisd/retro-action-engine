@@ -104,10 +104,58 @@ describe('solveWorld: stuck stages (A-3c2)', () => {
     expect(report.complete).toBe(true);
     const b = stagesIn(report, 'b');
     expect(b.length).toBeGreaterThan(0);
-    for (const stage of b) expect(stage.return).toEqual({ status: 'notFound' });
+    for (const stage of b) expect(stage.return).toEqual({ status: 'notFound', explored: true });
     for (const stage of stagesIn(report, 'a')) expect(stage.return).toEqual({ status: 'home' });
     expect(report.stuck).toEqual(b.map((stage) => stage.id));
     expect(report.stats.returnsVerified).toBe(0);
+  });
+
+  it('leaves a stage undecided when a limit left out a stage after it (A-4)', () => {
+    // a -> b -> c -> a. With two stages solved, `c` is found but not solved: the way back from
+    // `b` may go through it, so `b` is not decided stuck.
+    const runtime = worldRuntime({
+      a: {
+        rows: FLOOR,
+        spawns: { start: [1, 4], back: [5, 4] },
+        exits: [exit('warp', tileRect(10, 4, 1, 1), 'b', 'in')],
+      },
+      b: {
+        rows: FLOOR,
+        spawns: { in: [1, 4] },
+        exits: [exit('warp', tileRect(10, 4, 1, 1), 'c', 'in')],
+      },
+      c: {
+        rows: FLOOR,
+        spawns: { in: [1, 4] },
+        exits: [exit('warp', tileRect(10, 4, 1, 1), 'a', 'back')],
+      },
+    });
+    const cut = solveWorld(runtime, from('a'), { maxStages: 2 });
+    expect(cut.complete).toBe(false);
+    const [b] = stagesIn(cut, 'b');
+    expect(b?.return).toEqual({ status: 'notFound', explored: false });
+    expect(cut.stuck).toEqual([b?.id]);
+    // A search cut short by the node limit leaves it undecided too. The game starts next to a
+    // warp into a room with no way out: the first expansion already goes through.
+    const dead = worldRuntime({
+      a: {
+        rows: FLOOR,
+        spawns: { start: [9, 4] },
+        exits: [exit('warp', tileRect(10, 4, 1, 1), 'b', 'in')],
+      },
+      b: { rows: FLOOR, spawns: { in: [1, 4] } },
+    });
+    const tight = solveWorld(dead, from('a'), { maxNodes: 2 });
+    expect(stagesIn(tight, 'b').length).toBeGreaterThan(0);
+    for (const stage of stagesIn(tight, 'b')) {
+      expect(stage.return).toEqual({ status: 'notFound', explored: false });
+    }
+    for (const stage of stagesIn(solveWorld(dead, from('a')), 'b')) {
+      expect(stage.return).toEqual({ status: 'notFound', explored: true });
+    }
+    // Solved whole, the way back is found.
+    const whole = solveWorld(runtime, from('a'));
+    expect(whole.stuck).toEqual([]);
   });
 
   it('gets back with the return item, and says only the item did', () => {

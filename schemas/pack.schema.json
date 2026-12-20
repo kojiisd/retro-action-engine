@@ -184,6 +184,10 @@
         "ui": {
           "type": "string",
           "minLength": 1
+        },
+        "analysis": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

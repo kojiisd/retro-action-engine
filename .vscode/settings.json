@@ -64,6 +64,10 @@
       "url": "./schemas/map.schema.json"
     },
     {
+      "fileMatch": ["**/packs/*/data/analysis.json"],
+      "url": "./schemas/analysis.schema.json"
+    },
+    {
       "fileMatch": ["**/packs/*/credits.json"],
       "url": "./schemas/credits.schema.json"
     }

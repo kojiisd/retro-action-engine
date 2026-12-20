@@ -260,6 +260,8 @@ export function solveWorld(
   // Novelty first (ADR-0029, A-3b): the waiting stage with the most features no solved stage
   // had, then the one found first. The order only decides what the limits leave out.
   const done: boolean[] = [];
+  /** Per stage id: solved, and its search ran to the end (A-4: a stuck stage is decided). */
+  const fullySearched: boolean[] = [];
   const seen = new Set<string>();
   const novelty = (stage: Stage) => features(stage.world).filter((f) => !seen.has(f)).length;
   const nextStage = (): Stage | undefined => {
@@ -333,6 +335,7 @@ export function solveWorld(
     const search = searchStage(stage, stage.world, stage.held);
     const edges: StageEdge[] = [];
     edgesOf[stage.id] = edges;
+    fullySearched[stage.id] = search.complete;
     complete &&= search.complete;
     nodes += search.nodes.length;
     macros += search.macros;
@@ -500,6 +503,26 @@ export function solveWorld(
     }
     return { helds, world, depth, ids };
   };
+  /**
+   * Whether every stage reachable from `from` (its own included) was solved to the end within the
+   * limits (A-4): then no way back was missed for want of a stage the limits left out.
+   */
+  const explored = (from: number): boolean => {
+    if (budget.exhausted) return false;
+    const seenStages = new Set([from]);
+    const queue = [from];
+    for (let i = 0; i < queue.length; i++) {
+      const at = queue[i] as number;
+      if (fullySearched[at] !== true) return false;
+      for (const edge of edgesOf[at] ?? []) {
+        const to = byKey.get(edge.to) as number;
+        if (seenStages.has(to)) continue;
+        seenStages.add(to);
+        queue.push(to);
+      }
+    }
+    return true;
+  };
   const returnOf = (report: Omit<StageReport, 'return'>): StageReturn => {
     const stage = stages[report.id] as Stage;
     if (stage.world.roomId === home) return { status: 'home' };
@@ -523,7 +546,10 @@ export function solveWorld(
         witness: { replay, ticks: end.world.tick, macros: end.depth },
       };
     }
-    return { status: 'notFound' };
+    // Decided only when the stage graph from here is whole and holds no route at all (a route
+    // whose replay did not join up leaves it undecided).
+    const decided = explored(stage.id) && routeFrom(stage.id, true) === undefined;
+    return { status: 'notFound', explored: decided };
   };
   const reports: StageReport[] = stageReports.map((report) => ({
     ...report,

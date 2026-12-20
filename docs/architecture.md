@@ -24,7 +24,7 @@
 
 ## 3. パッケージ構成と依存方向
 
-エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` 、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）と、一覧の OGP 画像を書き出す `scripts/ogp`（手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` だけに依存し、どこからも import されない。
+エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` 、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）と、一覧の OGP 画像を書き出す `scripts/ogp`（手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` と `solver`（到達可能性の検査、A-4、ADR-0031）だけに依存し、どこからも import されない。
 
 ```mermaid
 graph BT
@@ -38,7 +38,7 @@ graph BT
   gallery["apps/gallery<br/>game list at the site root"]
   solver["@retro-action-engine/solver<br/>reachability analysis (not in the runtime)"]
   sitetools["scripts/site<br/>site.json, site build"]
-  packcli["@retro-action-engine/pack-cli<br/>validate, schema (command line)"]
+  packcli["@retro-action-engine/pack-cli<br/>validate, reach, schema (command line)"]
   phaser[("phaser")]
 
   pack --> core
@@ -55,6 +55,7 @@ graph BT
   solver --> core
   packcli --> core
   packcli --> pack
+  packcli --> solver
 ```
 
 | パッケージ | 依存してよいもの | 依存してはいけないもの | 責務 |
@@ -66,7 +67,7 @@ graph BT
 | `apps/player` | 上記すべて | なし | 配線、設定 UI、PWA、`window.__engine` テストフック、サンプルパックを使う統合テスト |
 | `packs/sample` | なし（データのみ） | コードを置かない | サンプルパック。ワークスペースのパッケージではなく、JSON と画像だけのディレクトリ（M1-5）。`apps/player` のビルドで `dist/packs/sample/` にコピーされ（開発サーバでも同じ URL で配信）、`pack`、`apps/player`、`solver` のテスト fixture になる。データ以外のファイルが無いことは `pack` のテストで検査する。dependency-cruiser の `LAYERS` には含めない |
 | `solver` | `core`（テストファイルだけ `pack` も。サンプルパックを読んで解くため、ADR-0029） | `pack`（テスト以外）、`input`、`renderer-phaser`、DOM。どのパッケージからも import されない | 到達可能性の解析（どの足場に行けるか、どこから戻れないか。部屋 1 つの `solveRoom` と、部屋をまたぐ `solveWorld`）。物理は core の `step` だけを使い、報告する経路は `runReplayHeadless` で検証する。[ADR-0015](decisions/ADR-0015-reachability-solver.md)、[ADR-0029](decisions/ADR-0029-world-solver.md) |
-| `pack-cli` | `core`、`pack`、Node の組み込みモジュール | `input`、`renderer-phaser`、外部ライブラリ。どのパッケージからも import されない | パックのディレクトリの検査（`validate`。`loadPack` と同じ検査に、`credits.json` に書いたファイルの実在を足す）と、ローダーの zod スキーマから JSON Schema を書き出す（`schema`）。Vite の SSR ビルドで 1 本の Node のスクリプトにして動かす（`pnpm pack:validate <dir>`、`pnpm schema:emit`）。[ADR-0006](decisions/ADR-0006-pack-format-and-schema.md) |
+| `pack-cli` | `core`、`pack`、`solver`、Node の組み込みモジュール | `input`、`renderer-phaser`、外部ライブラリ。どのパッケージからも import されない | パックのディレクトリの検査（`validate`。`loadPack` と同じ検査に、`credits.json` に書いたファイルの実在を足す）、`validate` に続けて `solveWorld` を回し、入れない部屋、立てない足場、戻れない段をパックの `analysis.json` の例外と突き合わせる検査（`reach`、[ADR-0031](decisions/ADR-0031-reach-check.md)）と、ローダーの zod スキーマから JSON Schema を書き出す（`schema`）。Vite の SSR ビルドで 1 本の Node のスクリプトにして動かす（`pnpm pack:validate <dir>`、`pnpm pack:reach <dir>`、`pnpm schema:emit`）。[ADR-0006](decisions/ADR-0006-pack-format-and-schema.md) |
 | `apps/gallery` | `scripts/site`（`vite.config.ts` からのみ） | エンジンの全パッケージ | サイトのトップ（`/`）のゲーム一覧。`site.json` からカードを作る。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 | `scripts/site` | なし | エンジンと各アプリ（パッケージ名で呼ぶだけ） | `site.json` の検証と、サイト全体の組み立て（`pnpm site:build`。一覧をルートに、各ゲームを `play/<slug>/` に）。外部ゲーム（別リポジトリがアップロードする）はビルドせず、本番デプロイの除外（`external-keys.ts`）だけを出す |
 | `scripts/font` | なし | すべて | BDF のフォントから、パックのメニューのフォント画像と `ui.json` の文字の一覧を書き出す（ADR-0020） |
@@ -408,7 +409,7 @@ retro-action-engine/
 ├─ apps/gallery/             # サイトのトップのゲーム一覧（/）
 ├─ packages/core/            # 純 TS シミュレーション
 ├─ packages/pack/            # スキーマ、ローダ、Tiled importer
-├─ packages/pack-cli/        # パックの検査と JSON Schema の書き出し（pnpm pack:validate、pnpm schema:emit）
+├─ packages/pack-cli/        # パックの検査と JSON Schema の書き出し（pnpm pack:validate、pnpm pack:reach、pnpm schema:emit）
 ├─ packages/input/           # デバイス、Action マップ、InputBuffer
 ├─ packages/renderer-phaser/ # Phaser 4 アダプタ
 ├─ packages/solver/          # 到達可能性ソルバー（解析ツール。実行時には含めない）

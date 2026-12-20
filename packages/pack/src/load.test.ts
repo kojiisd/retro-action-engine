@@ -2044,4 +2044,80 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
       );
     });
   });
+
+  describe('analysis.json (ADR-0031)', () => {
+    const withAnalysis = (analysis: unknown): Files => {
+      const files = packFiles();
+      edit(files, 'pack.json', (p) => {
+        p.files.analysis = 'data/analysis.json';
+      });
+      files['data/analysis.json'] = analysis;
+      return files;
+    };
+    const valid = {
+      feelProfile: 'smooth',
+      limits: { xStepPx: 16, maxStages: 4 },
+      allow: {
+        unreached: [{ room: 'start', col: 4, row: 2, note: 'a shelf for show' }],
+        noEntry: [{ room: 'start', note: 'a test' }],
+        stuck: [{ room: 'start', note: 'the end' }],
+      },
+    };
+
+    it('is read only when asked for, with the path it came from', async () => {
+      const files = withAnalysis(valid);
+      const fetchLike = memoryFetch(files);
+      const game = await loadPack(fetchLike, BASE);
+      expect(game.analysis).toBeUndefined();
+      expect(fetchLike.urls).not.toContain(`${BASE}data/analysis.json`);
+      const cli = await loadPack(memoryFetch(files), BASE, { analysis: true });
+      expect(cli.analysis).toEqual({ ...valid, file: 'data/analysis.json' });
+      // A pack without the file loads the same with the option.
+      expect((await loadPack(memoryFetch(packFiles()), BASE, { analysis: true })).analysis).toBe(
+        undefined,
+      );
+    });
+
+    it('checks the feel profile, the rooms and the tiles', async () => {
+      const files = withAnalysis({
+        feelProfile: 'missing',
+        allow: {
+          unreached: [
+            { room: 'nowhere', col: 0, row: 0, note: 'x' },
+            { room: 'start', col: W, row: 0, note: 'x' },
+            { room: 'start', col: 0, row: H, note: 'x' },
+          ],
+          noEntry: [{ room: 'nowhere', note: 'x' }],
+          stuck: [{ room: 'start', note: '' }],
+        },
+      });
+      let issues: readonly string[] = [];
+      try {
+        await loadPack(memoryFetch(files), BASE, { analysis: true });
+      } catch (error) {
+        if (!(error instanceof PackLoadError)) throw error;
+        issues = error.issues;
+      }
+      // The empty note is a shape error: the file is not checked further.
+      expect(issues.some((i) => i.startsWith('data/analysis.json#/allow/stuck/0/note:'))).toBe(
+        true,
+      );
+      edit(files, 'data/analysis.json', (a) => {
+        a.allow.stuck[0].note = 'the end';
+      });
+      try {
+        await loadPack(memoryFetch(files), BASE, { analysis: true });
+      } catch (error) {
+        if (!(error instanceof PackLoadError)) throw error;
+        issues = error.issues;
+      }
+      expect(issues).toEqual([
+        'data/analysis.json#/feelProfile: no feel profile "missing"',
+        'data/analysis.json#/allow/unreached/0/room: no room "nowhere"',
+        `data/analysis.json#/allow/unreached/1: tile (${W}, 0) is outside "start" (${W} x ${H})`,
+        `data/analysis.json#/allow/unreached/2: tile (0, ${H}) is outside "start" (${W} x ${H})`,
+        'data/analysis.json#/allow/noEntry/0/room: no room "nowhere"',
+      ]);
+    });
+  });
 });

@@ -20,6 +20,7 @@
     "infra/src/**/*.test.ts",
     "scripts/*/src/**/*.test.ts",
     "apps/*/vite.config.ts",
+    "apps/*/tools/**/*.ts",
     "apps/*/playwright.config.ts",
     "apps/*/e2e/**/*.ts"
   ]

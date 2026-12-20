@@ -66,6 +66,8 @@ pack-root/
 
 ### 外部パックの読み込み
 
+2026-12-20 に [ADR-0032](ADR-0032-build-with-own-pack.md) で置き換えた（`?pack=` の URL、フォルダ、キャッシュは作らず、パックを指定してビルドする）。以下は設計初版の記録。
+
 - `PackSource` の 4 種: `builtin`（`/packs/sample/`）、`url`（`?pack=https://...`。CORS 必須）、`localDirectory`（File System Access API。未対応ブラウザは `<input webkitdirectory>`、iOS は zip 選択）、`cached`（IndexedDB に保存済み）。
 - すべてのパスは `pack.json` からの相対パスに限定する。絶対 URL と `..` は拒否する。
 - 外部パックはデータのみ（JSON、画像、音声）。コードは読み込まない（ADR-0005）。
@@ -101,3 +103,4 @@ M4-1 の実装（2026-12-14、所有者の判断。下の改訂履歴）:
 
 - 2026-12-14（M4-1）: 所有者の判断で、`pack-cli` を新しいパッケージにする（`core` と `pack` だけに依存）、`validate` はディレクトリだけ（URL は M4-2）、`schemas/` は生成物をコミットしてテストで最新を確かめる（`$id` なし、補完は `.vscode/settings.json` の対応づけ、パックの JSON に `$schema` を書かない）、`credits.json` はスキーマと実在の検査（パックが使う画像にはすべて項目が要る）とした。実装の要点は「CLI」の節。`bundle` は M4-1 では作らない（要確認のまま）。
 - 2026-12-20（A-4）: 所有者の判断で、到達可能性の検査 `reach <dir>` を足す（ADR-0031）。`pack-cli` は `solver` にも依存する。パックの任意のファイル `data/analysis.json`（`files.analysis`。ゲームは読まず、`loadPack` は `{ analysis: true }` のときだけ読む）に、解析の設定と意図した例外を書く。`validate` もこのファイルを検査する。
+- 2026-12-20（M4-2）: 所有者の判断で、「外部パックの読み込み」を ADR-0032 で置き換えた。他人のパックを所有者のサイトで読む（`?pack=`、キャッシュ）のをやめ、パックを `PACK_DIR` で指定してビルドし、受け取った人が自分の場所に配備する。`validate <url>` も作らない。

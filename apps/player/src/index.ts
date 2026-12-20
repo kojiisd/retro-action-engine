@@ -48,7 +48,7 @@ openStore({
   .then((store) =>
     bootGame({
       parent: stage,
-      packUrl: `${import.meta.env.BASE_URL}packs/sample/`,
+      packUrl: `${import.meta.env.BASE_URL}${import.meta.env.VITE_PACK_PATH}`,
       fetch: (url) => window.fetch(url),
       focus: { window, document },
       getGamepads: () => navigator.getGamepads(),

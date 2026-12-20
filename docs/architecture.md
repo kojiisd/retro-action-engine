@@ -9,7 +9,7 @@
 2D サイドビュー探索型アクション（複数の主人公を切り替え、能力やアイテムで行ける範囲が広がり、拠点から複数のダンジョンを探索し、ボスを倒して進む）を、素材とデータを差し替えるだけで再現できる「エンジン + ゲームパック」型のプラットフォームを提供する。
 
 - エンジン: 固有名詞と調整値を持たない汎用のシミュレーション、入力、描画。
-- パック: マップ、タイル、スプライト、キャラクター、敵、アイテム、ルール、音、操作感をデータとして定義したもの。リポジトリにはオリジナル素材のサンプルパックのみを置く。私的なパックはリポジトリ外（URL またはローカル）から読み込む。
+- パック: マップ、タイル、スプライト、キャラクター、敵、アイテム、ルール、音、操作感をデータとして定義したもの。リポジトリにはオリジナル素材のサンプルパックのみを置く。私的なパックはリポジトリ外に置き、パックを指定して開発サーバーとビルドを動かす（`PACK_DIR`、[ADR-0032](decisions/ADR-0032-build-with-own-pack.md)）。所有者のサイトで他人のパックを読む機能は作らない。
 
 ## 2. 設計原則
 
@@ -61,11 +61,11 @@ graph BT
 | パッケージ | 依存してよいもの | 依存してはいけないもの | 責務 |
 | --- | --- | --- | --- |
 | `core` | なし（外部ライブラリも原則なし） | DOM、`phaser`、`pack`、`input` | シミュレーション全体。`Fx`、`World`、衝突、キャラ制御、パーティ、振る舞い、イベント、カメラ、リプレイ、hash、ループの純粋部分。tsconfig の `lib` は `["ES2023"]` で DOM 型を含めない |
-| `pack` | `core`（型）、`zod` | DOM API への直接依存（I/O は `FetchLike` を注入） | パックファイルの検証、Tiled JSON の取り込み、`PackRuntime` の構築、外部パックの取得 |
+| `pack` | `core`（型）、`zod` | DOM API への直接依存（I/O は `FetchLike` を注入） | パックファイルの検証、Tiled JSON の取り込み、`PackRuntime` の構築 |
 | `input` | `core`（`InputFrame`、`ActionId`） | `pack`、`renderer-phaser` | キーボード、ゲームパッド、タッチの各デバイス、Action マップ、InputBuffer（エッジ規則、再同期） |
 | `renderer-phaser` | `core`、`pack`（アセット記述型）、`phaser` | `input` | Phaser Scene、ループドライバ、補間描画、タイル描画、音の再生、HUD |
-| `apps/player` | 上記すべて | なし | 配線、設定 UI、PWA、`window.__engine` テストフック、サンプルパックを使う統合テスト |
-| `packs/sample` | なし（データのみ） | コードを置かない | サンプルパック。ワークスペースのパッケージではなく、JSON と画像だけのディレクトリ（M1-5）。`apps/player` のビルドで `dist/packs/sample/` にコピーされ（開発サーバでも同じ URL で配信）、`pack`、`apps/player`、`solver` のテスト fixture になる。データ以外のファイルが無いことは `pack` のテストで検査する。dependency-cruiser の `LAYERS` には含めない |
+| `apps/player` | 上記すべて | なし | 配線、設定 UI、PWA、`window.__engine` テストフック、サンプルパックを使う統合テスト。ビルドに入れるパックは `PACK_DIR` で選ぶ（既定はサンプル。`tools/pack-dir.ts`、[ADR-0032](decisions/ADR-0032-build-with-own-pack.md)） |
+| `packs/sample` | なし（データのみ） | コードを置かない | サンプルパック。ワークスペースのパッケージではなく、JSON と画像だけのディレクトリ（M1-5）。`PACK_DIR` を指定しない `apps/player` のビルドで `dist/packs/sample/` にコピーされ（開発サーバでも同じ URL で配信）、`pack`、`apps/player`、`solver` のテスト fixture になる。データ以外のファイルが無いことは `pack` のテストで検査する。dependency-cruiser の `LAYERS` には含めない |
 | `solver` | `core`（テストファイルだけ `pack` も。サンプルパックを読んで解くため、ADR-0029） | `pack`（テスト以外）、`input`、`renderer-phaser`、DOM。どのパッケージからも import されない | 到達可能性の解析（どの足場に行けるか、どこから戻れないか。部屋 1 つの `solveRoom` と、部屋をまたぐ `solveWorld`）。物理は core の `step` だけを使い、報告する経路は `runReplayHeadless` で検証する。[ADR-0015](decisions/ADR-0015-reachability-solver.md)、[ADR-0029](decisions/ADR-0029-world-solver.md) |
 | `pack-cli` | `core`、`pack`、`solver`、Node の組み込みモジュール | `input`、`renderer-phaser`、外部ライブラリ。どのパッケージからも import されない | パックのディレクトリの検査（`validate`。`loadPack` と同じ検査に、`credits.json` に書いたファイルの実在を足す）、`validate` に続けて `solveWorld` を回し、入れない部屋、立てない足場、戻れない段をパックの `analysis.json` の例外と突き合わせる検査（`reach`、[ADR-0031](decisions/ADR-0031-reach-check.md)）と、ローダーの zod スキーマから JSON Schema を書き出す（`schema`）。Vite の SSR ビルドで 1 本の Node のスクリプトにして動かす（`pnpm pack:validate <dir>`、`pnpm pack:reach <dir>`、`pnpm schema:emit`）。[ADR-0006](decisions/ADR-0006-pack-format-and-schema.md) |
 | `apps/gallery` | `scripts/site`（`vite.config.ts` からのみ） | エンジンの全パッケージ | サイトのトップ（`/`）のゲーム一覧。`site.json` からカードを作る。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
@@ -398,7 +398,7 @@ Phaser 4 の変更点（Pipeline→RenderNode、FX→Filters、`roundPixels` 既
 ## 8. 入力層とアプリ層
 
 - `input` は DOM と Gamepad API を扱い、`InputFrame` を tick 直前に生成する。詳細は [input-and-feel.md](input-and-feel.md)。
-- `apps/player` は配線のみを持つ: パックの選択、設定 UI（DOM）、PWA 登録、`window.__engine`（`runReplay(file)` と `hash()` を公開するテストフック）。
+- `apps/player` は配線のみを持つ: パックの選択（ビルド時の `PACK_DIR`）、設定 UI（DOM）、PWA 登録、`window.__engine`（`runReplay(file)` と `hash()` を公開するテストフック）。
 - メニューやキーコンフィグも Action 語彙（`confirm` / `cancel` / `menu`）で操作し、Phaser の Input には依存しない。
 
 ## 9. ディレクトリ構成（計画）
@@ -420,7 +420,7 @@ retro-action-engine/
 ├─ scripts/ogp/              # 一覧の OGP 画像の書き出し（手で動かす。画像の道具はリポジトリの外に入れる）
 ├─ site.json                 # 一覧に載せるゲームと各ゲームの slug（公開情報。変更は所有者が確認）
 ├─ schemas/                  # zod から生成した JSON Schema（pnpm schema:emit。VS Code の補完は .vscode/settings.json）
-├─ docs/                     # 本書、ADR、仕様
+├─ docs/                     # 本書、ADR、仕様、自分のパックでの配備の手順（self-hosting.md）
 ├─ .github/workflows/        # ci.yml, preview.yml, deploy.yml
 ├─ pnpm-workspace.yaml / package.json / biome.json / tsconfig.base.json
 ├─ .dependency-cruiser.cjs / .nvmrc

@@ -1,9 +1,10 @@
 name: Deploy
 
-# Deploys main to https://<SITE_DOMAIN>/ with the deploy-production role (ADR-0014).
+# Deploys the sample game on main to https://<SITE_DOMAIN>/play/2dsample/ (ADR-0033).
 # The role trusts only the "production" GitHub Environment, whose deployment branches are
-# limited to main. PR previews under pr-* are never touched.
-# Until the repository variables are registered (infra/README.md), the job is skipped.
+# limited to main, and can write only play/2dsample/*. The site itself (the game list and the
+# other games) is deployed from elsewhere.
+# Until the repository variables are registered, the job is skipped.
 
 on:
   push:
@@ -25,12 +26,13 @@ jobs:
     timeout-minutes: 15
     environment:
       name: production
-      url: https://${{ vars.SITE_DOMAIN }}/
+      url: https://${{ vars.SITE_DOMAIN }}/play/2dsample/
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       S3_BUCKET: ${{ vars.S3_BUCKET }}
       CF_DISTRIBUTION_ID: ${{ vars.CF_DISTRIBUTION_ID }}
       SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+      GAME_PATH: play/2dsample
     steps:
       - uses: actions/checkout@v7
 
@@ -49,9 +51,10 @@ jobs:
 
       - name: Build
         env:
-          SITE_BASE: /
           VITE_COMMIT_SHA: ${{ github.sha }}
-        run: VITE_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" pnpm site:build
+        run: >-
+          VITE_BASE="/${GAME_PATH}/" VITE_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          pnpm --filter @retro-action-engine/player build
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -60,10 +63,9 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Upload
-        run: .github/scripts/sync-site.sh production dist-site "$S3_BUCKET"
+        run: .github/scripts/sync-game.sh apps/player/dist "$S3_BUCKET" "$GAME_PATH"
 
       - name: Invalidate CloudFront cache
-        # pr-* is invalidated too; previews are re-fetched from S3 unchanged.
         run: >-
           aws cloudfront create-invalidation --distribution-id "$CF_DISTRIBUTION_ID"
-          --paths '/*' --query 'Invalidation.Id' --output text
+          --paths "/${GAME_PATH}/*" --query 'Invalidation.Id' --output text

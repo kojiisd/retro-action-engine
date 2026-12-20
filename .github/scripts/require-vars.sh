@@ -13,7 +13,7 @@ done
 
 if (( ${#missing[@]} > 0 )); then
   for name in "${missing[@]}"; do
-    echo "::error::GitHub repository variable ${name} is not set. See infra/README.md."
+    echo "::error::GitHub repository variable ${name} is not set. See docs/decisions/ADR-0033-site-separation.md."
   done
   exit 1
 fi

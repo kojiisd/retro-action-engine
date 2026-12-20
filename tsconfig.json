@@ -8,10 +8,6 @@
     { "path": "packages/solver" },
     { "path": "packages/pack-cli" },
     { "path": "apps/player" },
-    { "path": "infra" },
-    { "path": "apps/gallery" },
-    { "path": "scripts/site" },
-    { "path": "scripts/font" },
-    { "path": "scripts/ogp" }
+    { "path": "scripts/font" }
   ]
 }

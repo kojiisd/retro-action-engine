@@ -19,7 +19,7 @@
 | [ADR-0011](ADR-0011-save-storage.md) | セーブ方式と保存先 | H | Accepted |
 | [ADR-0012](ADR-0012-test-strategy.md) | テスト戦略 | I | Accepted |
 | [ADR-0013](ADR-0013-monorepo-tooling.md) | モノレポ構成とツール | J | Accepted |
-| [ADR-0014](ADR-0014-deploy-and-infra.md) | 配信基盤（S3 + CloudFront、OIDC、CDK） | J | Accepted |
+| [ADR-0014](ADR-0014-deploy-and-infra.md) | 配信基盤（S3 + CloudFront、OIDC、CDK） | J | Accepted（リポジトリの置き場所に関わる部分は ADR-0032 で置き換え） |
 | [ADR-0015](ADR-0015-reachability-solver.md) | 到達可能性ソルバー（健全性、探索の近似、完全性の範囲） | 解析ツール | Accepted |
 | [ADR-0016](ADR-0016-hp-hazards-media.md) | HP、触れると HP が減るタイル、水中の動き | M2-5 | Accepted |
 | [ADR-0017](ADR-0017-melee-attack.md) | 剣を振る攻撃（攻撃の動きと当たり判定の箱） | M2-5 | Accepted |
@@ -37,6 +37,7 @@
 | [ADR-0029](ADR-0029-world-solver.md) | 部屋をまたぐ到達可能性（段の探索） | A-3 | Accepted |
 | [ADR-0030](ADR-0030-return-item.md) | 戻れるアイテム | M3-8 | Accepted |
 | [ADR-0031](ADR-0031-reach-check.md) | パックの到達可能性の検査 | A-4 | Accepted |
+| [ADR-0032](ADR-0032-site-separation.md) | サイトとエンジンの分離 | J | Accepted |
 
 ## 書式
 

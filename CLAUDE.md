@@ -33,11 +33,7 @@ input → core
 renderer-phaser → core, pack, phaser
 apps/player → core, pack, input, renderer-phaser（packs/sample は静的コピーと fixture）
 solver → core（解析ツール。どのパッケージからも import されない。テストファイルだけ pack も）
-infra → aws-cdk-lib のみ（エンジンの全パッケージから独立）
-apps/gallery → scripts/site（ビルド設定のみ。エンジンには依存しない）
-scripts/site → なし（アプリはパッケージ名で呼ぶだけで import しない）
 scripts/font → なし（メニューのフォント画像を書き出す道具。どこからも import されない）
-scripts/ogp → なし（一覧の OGP 画像を書き出す道具。どこからも import されない。satori と sharp はリポジトリの外に入れて実行時に読み込む）
 pack-cli → core, pack, solver（パックの検査、到達可能性の検査、JSON Schema の書き出し。どこからも import されない）
 ```
 
@@ -99,8 +95,8 @@ pack-cli → core, pack, solver（パックの検査、到達可能性の検査�
 - PR を出す前にローカルで `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm depcruise`、`pnpm build` を通す（CI の `ci.yml` と同じ順序）。
 - 設計と異なる実装が必要になったら、先に ADR を追加または更新してから実装する。
 - 実装の型やフィールド名は `docs/architecture.md` と `docs/pack-spec.md` のスケッチに合わせる。変えるときは docs も同じ PR で直す。
-- コミットは Conventional Commits（`feat(core): ...`、`fix(input): ...`、`docs: ...`、`chore(infra): ...`）。
-- シークレットをコミットしない。AWS のロール ARN やバケット名は GitHub の repository variables に置く。`infra/` の `cdk deploy` はリポジトリ所有者が手元で実行し、CI からは実行しない。
+- コミットは Conventional Commits（`feat(core): ...`、`fix(input): ...`、`docs: ...`、`ci: ...`）。
+- シークレットをコミットしない。AWS のロール ARN やバケット名は GitHub の repository variables に置く。
 
 ## コマンドとツール構成
 
@@ -113,32 +109,25 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 | `pnpm typecheck` | `tsc -b`（各パッケージ。宣言のみを gitignore 済みの `dist/` に出力）に続けて、テストファイルを `tsconfig.test.json` で検査 |
 | `pnpm test` | Vitest。root の `vitest.config.ts` の `projects` で全パッケージを実行 |
 | `pnpm depcruise` | 依存方向の検査（`.dependency-cruiser.cjs`） |
-| `pnpm build` | 各パッケージの `build` スクリプト（`apps/player` と `apps/gallery` の `vite build`、`pack-cli` の Vite の SSR ビルド） |
-| `pnpm site:build` | サイト全体を `dist-site/` に組み立てる（ルートに一覧、`play/<slug>/` に各ゲーム）。`SITE_BASE` で base を指定（既定 `/`、プレビューは `/pr-<n>/`） |
-| `pnpm --filter @retro-action-engine/infra synth` | CDK の 2 スタックをプレースホルダー設定で synth（認証情報不要、CI と同じ） |
+| `pnpm build` | 各パッケージの `build` スクリプト（`apps/player` の `vite build`、`pack-cli` の Vite の SSR ビルド） |
 | `pnpm pack:validate <dir>` | パックのディレクトリを検査する（`pack-cli validate`。ビルドしてから実行） |
 | `pnpm pack:reach <dir>` | パックの到達可能性を検査する（`pack-cli reach`。`validate` の後に `solveWorld` を回し、パックの `data/analysis.json` の例外と突き合わせる。ADR-0031）。CI はサンプルパックで実行する（約 15 秒） |
 | `pnpm schema:emit` | `schemas/*.schema.json` を生成する（`pack-cli schema`）。pack のスキーマを変えたら実行してコミットする（`pack-cli` のテストが最新かを確かめる） |
-| `node scripts/ogp/src/build-ogp.ts --tools <dir>` | 一覧の OGP 画像（`apps/gallery/public/ogp.png`）を書き出す。`<dir>` には版を固定した satori と sharp を入れておく（手順は `build-ogp.ts` の先頭）。文言は `scripts/ogp/ogp.json`（公開情報なので変更は所有者の確認を取る。`apps/gallery/index.html` のメタタグと合わせる） |
 | `pnpm golden:update` | golden の再生成（`apps/player` の `vitest run src/golden --update`）。更新の手順は上の「テスト」 |
 | `pnpm e2e` | Playwright（`apps/player`）。`VITE_E2E_HOOKS=1` で `dist-e2e/` にビルドし、`vite preview` で配信して Chromium で実行する。この環境では Chromium が入っているので、そのまま動く |
 
 - ワークスペースのパッケージは `package.json` の `exports` で TypeScript のソース（`src/index.ts`）を直接公開する。パッケージ間の import にビルドは要らない。
 - テストは各パッケージの `src/**/*.test.ts`。パッケージ用の tsconfig からは除外し、`tsconfig.test.json` がまとめて検査する。
 - `tsc --noEmit -b` は参照先プロジェクトが emit を無効にできないため使えない。`tsc -b` を使う。
-- infra の設定値（アカウント ID、ホストゾーン ID、証明書 ARN）は gitignore 済みの `infra/config/deploy.json` に置き、コミットしない。見本は `infra/config/deploy.example.json`（プレースホルダー）。`fromLookup` などの AWS ルックアップは使わない（synth とテストを認証情報なしで通すため）。
-- `infra/bin/app.ts` は Node の型除去で直接実行する。infra の相対 import には `.ts` 拡張子を付け、enum などの型除去できない構文は使わない。
-- サイトの構成（一覧に載せるゲーム、各ゲームの slug、表示名、説明、画像）はリポジトリ直下の `site.json` だけで管理する。slug を変えるときもこのファイルだけを書き換える。内容は公開情報なので、変更は所有者の確認を取る。
-- 別のリポジトリでビルドするゲーム（外部ゲーム、`site.json` の `"external": true`）は、そのリポジトリの CI が本番の `play/<slug>/` にアップロードする。このリポジトリの本番デプロイはそのパスを消さない（`sync-site.sh` が `site.json` から除外を組み立てる）。デプロイ用のロールは `infra/src/external-games.ts`（`play/<slug>/*` だけに書ける）。いまは Pocket Crown（`/play/pocket-crown/`）。ADR-0014 の 2026-11-30 の改訂。
+- このリポジトリが配信するのはサンプルゲーム（`apps/player`）だけ。`main` へのマージで本番の `play/2dsample/` に、PR は `/pr-<番号>/` に上げる（`deploy.yml`、`preview.yml`、`.github/scripts/sync-game.sh`）。それぞれのロールは自分の場所にしか書けない。サイトの一覧、ほかのゲーム、配信基盤（CloudFront、S3、IAM ロール）は所有者の別リポジトリが管理する（ADR-0032）。ロールや公開する URL を変えたいときは所有者に相談する。
 - 依存方向のルールを変えるときは `docs/architecture.md` の表と `.dependency-cruiser.cjs` の `LAYERS` を同じ PR で直す。パッケージを追加するときも同様。
 
 ## 現在の状態
 
-- M1-1（infra とプレビュー配備）は完了。AWS に適用済みで、受け入れ確認も済んでいる（2026-11-14）。
-  - 本番は `https://arcade.kojiisd.jp/`。トップは一覧（`apps/gallery`）、ゲームは `/play/2dsample/`（`apps/player`。サンプルパックのゲーム）と、外部ゲームの `/play/pocket-crown/`（別リポジトリの Flutter Web。一覧に出すのは最初のアップロードの後）。一覧のカード画像はプレイ画面のキャプチャ（`apps/gallery/public/images/2dsample.png`）。一覧には OGP と X のカード用のメタタグがあり（`apps/gallery/index.html`、説明文は日英併記）、OGP 画像 `apps/gallery/public/ogp.png` は `scripts/ogp` で書き出す。
-  - PR を作ると `/pr-<番号>/` にプレビューが出て、PR に URL がコメントされる。close で消え、reopen で戻る。`main` へのマージで本番に配信される。
+- M1-1（配信とプレビュー）は完了。配信基盤は ADR-0032 で所有者の別リポジトリに移した。
+  - 本番は `https://arcade.kojiisd.jp/`。このリポジトリのゲームは `/play/2dsample/`（`apps/player`。サンプルパックのゲーム）。トップの一覧と、ほかのゲーム（Pocket Crown など）は別リポジトリが配信する。
+  - PR を作ると `/pr-<番号>/` にゲームだけのプレビューが出て、PR に URL がコメントされる。close で消え、reopen で戻る。`main` へのマージで本番に配信される。
   - `main` はルールセットで保護されている（PR 必須、`ci` 必須、force push と削除を禁止）。
-  - infra（`infra/`）を変えたときだけ、所有者が手元で `cdk deploy` する。CloudFront Function を変えたら、手順書 9-0 の `test-function` で確認する。
 - M1-2（Fx / World / タイル衝突）は `core` に実装済み: `fx`（値域チェック付き）、xorshift32、`World` と `EntityStore`、`hash`、衝突グリッドと `movement`。core のテストの fixture は `packages/core/src/test-support.ts`（`buildRoom` など）。
 - M1-3（キャラクター制御、2 人切替、能力タグ通行）は `core` に実装済み: `createWorld` と `step`、`inputIntent`、`controller`、`party`、シナリオ DSL `script()`。Feel scenario は `packages/core/src/sim/feel.test.ts`（retro と modern、320×180 と 256×192）。
 - M1-4（InputBuffer、エッジ規則、リプレイ、Determinism）は実装済み: `core` の `loop`（`advance`、`LoopDriver`）、`EdgeBuffer`、`replay`（`Recorder`、`Player`、`runReplayHeadless`）。`input` の `InputBuffer`（物理状態の集約とフォーカス喪失の再同期）。

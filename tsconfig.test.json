@@ -17,7 +17,6 @@
     "packages/*/vite.config.ts",
     "apps/*/src/**/*.test.ts",
     "apps/*/src/test-support.ts",
-    "infra/src/**/*.test.ts",
     "scripts/*/src/**/*.test.ts",
     "apps/*/vite.config.ts",
     "apps/*/playwright.config.ts",

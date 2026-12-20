@@ -46,21 +46,8 @@ const LAYERS = {
     name: '@retro-action-engine/player',
     allowed: ['core', 'pack', 'input', 'renderer-phaser'],
   },
-  // The game list at the top of the site. Its build config reads site.json through site-tools.
-  gallery: {
-    dir: 'apps/gallery',
-    name: '@retro-action-engine/gallery',
-    allowed: ['site-tools'],
-  },
-  // Builds the whole site from site.json. Knows the app packages by name only, never imports them.
-  'site-tools': { dir: 'scripts/site', name: '@retro-action-engine/site-tools', allowed: [] },
   // Writes a pack's menu font from BDF files (ADR-0020). Run by hand; nothing imports it.
   'font-tools': { dir: 'scripts/font', name: '@retro-action-engine/font-tools', allowed: [] },
-  // Writes the gallery's OGP image. Run by hand; nothing imports it. Its image tools (satori,
-  // sharp) are installed outside the repository and loaded at run time, not imported.
-  'ogp-tools': { dir: 'scripts/ogp', name: '@retro-action-engine/ogp-tools', allowed: [] },
-  // Isolated from the engine in both directions.
-  infra: { dir: 'infra', name: '@retro-action-engine/infra', allowed: [] },
 };
 
 // Vitest tests (*.test.ts) and Playwright tests (*.e2e.ts).
@@ -69,7 +56,7 @@ const TEST_FILE = '\\.(test|e2e)\\.ts$';
 // vitest.config.ts) and type declarations. They may use devDependencies and root tooling.
 const BUILD_TIME_FILE = '(\\.test\\.ts|\\.e2e\\.ts|\\.config\\.ts|\\.d\\.ts)$';
 // Any module that belongs to this repository, in resolved or unresolved form.
-const REPO_INTERNAL = '^(packages|apps|packs|infra|scripts)/|^@retro-action-engine/';
+const REPO_INTERNAL = '^(packages|apps|packs|scripts)/|^@retro-action-engine/';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
@@ -205,11 +192,7 @@ module.exports = {
     // Only this repository's own build output. A plain "dist" pattern would also hide
     // node_modules/<pkg>/dist/*, which is where packages like vitest resolve to.
     exclude: {
-      path: [
-        '^(packages|apps|packs|scripts)/[^/]+/dist(-e2e)?/',
-        '^infra/(dist|cdk\\.out)/',
-        '^dist-site/',
-      ],
+      path: ['^(packages|apps|packs|scripts)/[^/]+/dist(-e2e)?/'],
     },
     // Count `import type` and imports that TypeScript erases, too.
     tsPreCompilationDeps: true,

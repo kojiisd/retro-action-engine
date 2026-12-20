@@ -1,8 +1,9 @@
 name: Preview
 
-# Deploys each pull request to https://<SITE_DOMAIN>/pr-<number>/ and removes it when the PR is
-# closed. Uses the deploy-preview role, which can only write pr-* keys (ADR-0014).
-# Until the repository variables are registered (infra/README.md), both jobs are skipped.
+# Deploys the sample game of each pull request to https://<SITE_DOMAIN>/pr-<number>/ and removes
+# it when the PR is closed. Uses the deploy-preview role, which can only write pr-* keys
+# (ADR-0014, ADR-0032). The game list is not part of the preview.
+# Until the repository variables are registered, both jobs are skipped.
 
 on:
   pull_request:
@@ -51,10 +52,12 @@ jobs:
 
       - name: Build
         env:
-          SITE_BASE: /pr-${{ github.event.pull_request.number }}/
+          VITE_BASE: /pr-${{ github.event.pull_request.number }}/
           VITE_PR_NUMBER: ${{ github.event.pull_request.number }}
           VITE_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-        run: VITE_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" pnpm site:build
+        run: >-
+          VITE_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          pnpm --filter @retro-action-engine/player build
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -68,7 +71,7 @@ jobs:
           "_deny-check/pr-${PR_NUMBER}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
 
       - name: Upload
-        run: .github/scripts/sync-site.sh preview dist-site "$S3_BUCKET" "$PR_NUMBER"
+        run: .github/scripts/sync-game.sh apps/player/dist "$S3_BUCKET" "pr-${PR_NUMBER}"
 
       - name: Invalidate CloudFront cache
         run: >-

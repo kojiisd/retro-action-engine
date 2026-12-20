@@ -24,7 +24,7 @@
 
 ## 3. パッケージ構成と依存方向
 
-エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` 、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）と、一覧の OGP 画像を書き出す `scripts/ogp`（手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` と `solver`（到達可能性の検査、A-4、ADR-0031）だけに依存し、どこからも import されない。
+エンジンのパッケージは 6 つ。ほかに、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある。サイト（`arcade.kojiisd.jp`）の一覧と配信基盤は、このリポジトリには無い（[ADR-0032](decisions/ADR-0032-site-separation.md)）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` と `solver`（到達可能性の検査、A-4、ADR-0031）だけに依存し、どこからも import されない。
 
 ```mermaid
 graph BT
@@ -34,10 +34,7 @@ graph BT
   renderer["@retro-action-engine/renderer-phaser<br/>Phaser 4 adapter"]
   player["apps/player<br/>PWA shell, integration tests"]
   sample["packs/sample<br/>data only (CC0)"]
-  infra["infra<br/>AWS CDK (isolated)"]
-  gallery["apps/gallery<br/>game list at the site root"]
   solver["@retro-action-engine/solver<br/>reachability analysis (not in the runtime)"]
-  sitetools["scripts/site<br/>site.json, site build"]
   packcli["@retro-action-engine/pack-cli<br/>validate, reach, schema (command line)"]
   phaser[("phaser")]
 
@@ -51,7 +48,6 @@ graph BT
   player --> input
   player --> renderer
   player -. "static copy / test fixture" .-> sample
-  gallery -- "build config only" --> sitetools
   solver --> core
   packcli --> core
   packcli --> pack
@@ -68,11 +64,7 @@ graph BT
 | `packs/sample` | なし（データのみ） | コードを置かない | サンプルパック。ワークスペースのパッケージではなく、JSON と画像だけのディレクトリ（M1-5）。`apps/player` のビルドで `dist/packs/sample/` にコピーされ（開発サーバでも同じ URL で配信）、`pack`、`apps/player`、`solver` のテスト fixture になる。データ以外のファイルが無いことは `pack` のテストで検査する。dependency-cruiser の `LAYERS` には含めない |
 | `solver` | `core`（テストファイルだけ `pack` も。サンプルパックを読んで解くため、ADR-0029） | `pack`（テスト以外）、`input`、`renderer-phaser`、DOM。どのパッケージからも import されない | 到達可能性の解析（どの足場に行けるか、どこから戻れないか。部屋 1 つの `solveRoom` と、部屋をまたぐ `solveWorld`）。物理は core の `step` だけを使い、報告する経路は `runReplayHeadless` で検証する。[ADR-0015](decisions/ADR-0015-reachability-solver.md)、[ADR-0029](decisions/ADR-0029-world-solver.md) |
 | `pack-cli` | `core`、`pack`、`solver`、Node の組み込みモジュール | `input`、`renderer-phaser`、外部ライブラリ。どのパッケージからも import されない | パックのディレクトリの検査（`validate`。`loadPack` と同じ検査に、`credits.json` に書いたファイルの実在を足す）、`validate` に続けて `solveWorld` を回し、入れない部屋、立てない足場、戻れない段をパックの `analysis.json` の例外と突き合わせる検査（`reach`、[ADR-0031](decisions/ADR-0031-reach-check.md)）と、ローダーの zod スキーマから JSON Schema を書き出す（`schema`）。Vite の SSR ビルドで 1 本の Node のスクリプトにして動かす（`pnpm pack:validate <dir>`、`pnpm pack:reach <dir>`、`pnpm schema:emit`）。[ADR-0006](decisions/ADR-0006-pack-format-and-schema.md) |
-| `apps/gallery` | `scripts/site`（`vite.config.ts` からのみ） | エンジンの全パッケージ | サイトのトップ（`/`）のゲーム一覧。`site.json` からカードを作る。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
-| `scripts/site` | なし | エンジンと各アプリ（パッケージ名で呼ぶだけ） | `site.json` の検証と、サイト全体の組み立て（`pnpm site:build`。一覧をルートに、各ゲームを `play/<slug>/` に）。外部ゲーム（別リポジトリがアップロードする）はビルドせず、本番デプロイの除外（`external-keys.ts`）だけを出す |
 | `scripts/font` | なし | すべて | BDF のフォントから、パックのメニューのフォント画像と `ui.json` の文字の一覧を書き出す（ADR-0020） |
-| `scripts/ogp` | なし（Node の組み込みモジュールだけ） | すべて。外部ライブラリを依存に加えること | 一覧の OGP 画像（`apps/gallery/public/ogp.png`）を `scripts/ogp/ogp.json` とカードの画像から書き出す。画像の道具（satori、sharp）はリポジトリの依存にせず、版を固定してリポジトリの外の一時ディレクトリに入れ、実行時に読み込む（`--tools`）。フォント（Noto Sans JP）は実行のたびに Google Fonts から使う文字だけを取る |
-| `infra` | `aws-cdk-lib`、`constructs` | エンジンの全パッケージ | 証明書スタック（us-east-1、ACM）とメインスタック（S3 + CloudFront、Route 53 の Alias、OIDC、IAM ロール 2 本）。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 
 `core` のテスト用 fixture（`packages/core/src/test-support.ts`）は `@retro-action-engine/core/testing` として公開し、ほかのパッケージのテストから再利用できる。テスト以外のファイルからの import は dependency-cruiser で禁止する。
 
@@ -405,8 +397,7 @@ Phaser 4 の変更点（Pipeline→RenderNode、FX→Filters、`roundPixels` 既
 
 ```
 retro-action-engine/
-├─ apps/player/              # ゲーム本体（/play/<slug>/）。PWA シェル、統合テスト、Playwright
-├─ apps/gallery/             # サイトのトップのゲーム一覧（/）
+├─ apps/player/              # ゲーム本体（本番は /play/2dsample/）。PWA シェル、統合テスト、Playwright
 ├─ packages/core/            # 純 TS シミュレーション
 ├─ packages/pack/            # スキーマ、ローダ、Tiled importer
 ├─ packages/pack-cli/        # パックの検査と JSON Schema の書き出し（pnpm pack:validate、pnpm pack:reach、pnpm schema:emit）
@@ -414,11 +405,7 @@ retro-action-engine/
 ├─ packages/renderer-phaser/ # Phaser 4 アダプタ
 ├─ packages/solver/          # 到達可能性ソルバー（解析ツール。実行時には含めない）
 ├─ packs/sample/             # サンプルパック（データのみ、CC0）
-├─ infra/                    # AWS CDK（ACM、S3 + CloudFront、Route 53、OIDC、IAM）。手順書は infra/README.md
-├─ scripts/site/             # site.json の検証とサイト全体の組み立て（pnpm site:build）
 ├─ scripts/font/             # メニューのフォント画像の書き出し（手で動かす。ADR-0020）
-├─ scripts/ogp/              # 一覧の OGP 画像の書き出し（手で動かす。画像の道具はリポジトリの外に入れる）
-├─ site.json                 # 一覧に載せるゲームと各ゲームの slug（公開情報。変更は所有者が確認）
 ├─ schemas/                  # zod から生成した JSON Schema（pnpm schema:emit。VS Code の補完は .vscode/settings.json）
 ├─ docs/                     # 本書、ADR、仕様
 ├─ .github/workflows/        # ci.yml, preview.yml, deploy.yml

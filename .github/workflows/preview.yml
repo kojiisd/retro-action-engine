@@ -2,7 +2,7 @@ name: Preview
 
 # Deploys the sample game of each pull request to https://<SITE_DOMAIN>/pr-<number>/ and removes
 # it when the PR is closed. Uses the deploy-preview role, which can only write pr-* keys
-# (ADR-0014, ADR-0032). The game list is not part of the preview.
+# (ADR-0014, ADR-0033). The game list is not part of the preview.
 # Until the repository variables are registered, both jobs are skipped.
 
 on:

@@ -1,6 +1,6 @@
 name: Deploy
 
-# Deploys the sample game on main to https://<SITE_DOMAIN>/play/2dsample/ (ADR-0032).
+# Deploys the sample game on main to https://<SITE_DOMAIN>/play/2dsample/ (ADR-0033).
 # The role trusts only the "production" GitHub Environment, whose deployment branches are
 # limited to main, and can write only play/2dsample/*. The site itself (the game list and the
 # other games) is deployed from elsewhere.

@@ -24,7 +24,7 @@
 
 ## 3. パッケージ構成と依存方向
 
-エンジンのパッケージは 6 つ。ほかに、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある。サイト（`arcade.kojiisd.jp`）の一覧と配信基盤は、このリポジトリには無い（[ADR-0032](decisions/ADR-0032-site-separation.md)）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` と `solver`（到達可能性の検査、A-4、ADR-0031）だけに依存し、どこからも import されない。
+エンジンのパッケージは 6 つ。ほかに、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）がある。サイト（`arcade.kojiisd.jp`）の一覧と配信基盤は、このリポジトリには無い（[ADR-0033](decisions/ADR-0033-site-separation.md)）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` と `solver`（到達可能性の検査、A-4、ADR-0031）だけに依存し、どこからも import されない。
 
 ```mermaid
 graph BT

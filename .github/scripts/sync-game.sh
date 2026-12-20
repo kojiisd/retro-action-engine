@@ -5,7 +5,7 @@
 #   sync-game.sh <dist-dir> <bucket> pr-<n>         # PR preview   -> s3://<bucket>/pr-<n>/
 #   sync-game.sh <dist-dir> <bucket> play/<slug>    # production   -> s3://<bucket>/play/<slug>/
 #
-# The deploy roles can write only their own prefix (ADR-0014, ADR-0032), so nothing outside it is
+# The deploy roles can write only their own prefix (ADR-0014, ADR-0033), so nothing outside it is
 # listed, written or deleted.
 # Cache policy (ADR-0014): Vite's hashed files in assets/ are immutable. Everything else
 # (index.html, pack data) is no-cache.

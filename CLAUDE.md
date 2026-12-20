@@ -119,12 +119,12 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - ワークスペースのパッケージは `package.json` の `exports` で TypeScript のソース（`src/index.ts`）を直接公開する。パッケージ間の import にビルドは要らない。
 - テストは各パッケージの `src/**/*.test.ts`。パッケージ用の tsconfig からは除外し、`tsconfig.test.json` がまとめて検査する。
 - `tsc --noEmit -b` は参照先プロジェクトが emit を無効にできないため使えない。`tsc -b` を使う。
-- このリポジトリが配信するのはサンプルゲーム（`apps/player`）だけ。`main` へのマージで本番の `play/2dsample/` に、PR は `/pr-<番号>/` に上げる（`deploy.yml`、`preview.yml`、`.github/scripts/sync-game.sh`）。それぞれのロールは自分の場所にしか書けない。サイトの一覧、ほかのゲーム、配信基盤（CloudFront、S3、IAM ロール）は所有者の別リポジトリが管理する（ADR-0032）。ロールや公開する URL を変えたいときは所有者に相談する。
+- このリポジトリが配信するのはサンプルゲーム（`apps/player`）だけ。`main` へのマージで本番の `play/2dsample/` に、PR は `/pr-<番号>/` に上げる（`deploy.yml`、`preview.yml`、`.github/scripts/sync-game.sh`）。それぞれのロールは自分の場所にしか書けない。サイトの一覧、ほかのゲーム、配信基盤（CloudFront、S3、IAM ロール）は所有者の別リポジトリが管理する（ADR-0033）。ロールや公開する URL を変えたいときは所有者に相談する。
 - 依存方向のルールを変えるときは `docs/architecture.md` の表と `.dependency-cruiser.cjs` の `LAYERS` を同じ PR で直す。パッケージを追加するときも同様。
 
 ## 現在の状態
 
-- M1-1（配信とプレビュー）は完了。配信基盤は ADR-0032 で所有者の別リポジトリに移した。
+- M1-1（配信とプレビュー）は完了。配信基盤は ADR-0033 で所有者の別リポジトリに移した。
   - 本番は `https://arcade.kojiisd.jp/`。このリポジトリのゲームは `/play/2dsample/`（`apps/player`。サンプルパックのゲーム）。トップの一覧と、ほかのゲーム（Pocket Crown など）は別リポジトリが配信する。
   - PR を作ると `/pr-<番号>/` にゲームだけのプレビューが出て、PR に URL がコメントされる。close で消え、reopen で戻る。`main` へのマージで本番に配信される。
   - `main` はルールセットで保護されている（PR 必須、`ci` 必須、force push と削除を禁止）。

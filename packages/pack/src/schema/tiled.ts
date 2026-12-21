@@ -63,7 +63,7 @@ export const mapSchema = z.looseObject({
   tilewidth: z.int().positive(),
   tileheight: z.int().positive(),
   tilesets: z.array(z.object({ firstgid: z.int().positive(), source: z.string().min(1) })),
-  // The room's properties: `returnBlocked` (ADR-0030).
+  // The room's properties: `returnBlocked` (ADR-0030) and `bgm` (ADR-0033).
   properties: z.array(property).optional(),
   layers: z.array(
     z.union([tileLayer, objectLayer, z.looseObject({ type: z.string(), name: z.string() })]),

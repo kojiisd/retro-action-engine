@@ -95,7 +95,7 @@ M1 完了時の状態: 1 画面で、2 人パーティの切替、移動、ジ�
 | --- | --- | --- |
 | M4-1 | zod スキーマの完成、`z.toJSONSchema` で `schemas/` 生成、参照整合性検査、`pack-cli` の分離（`validate` / `schema`）。所有者の判断（2026-12-14）: `pack-cli` は新しいパッケージ、`validate` はディレクトリだけ（URL は M4-2）、`schemas/` はコミットしてテストで最新を確かめる、`credits.json` はスキーマと実在の検査。設計は ADR-0006 | サンプルパックが `validate` を通る。壊したサンプルが期待どおりのパスでエラーになる Unit。生成した JSON Schema で VS Code 補完が効く（手動） |
 | M4-2 | 自分のパックでビルドして配備する（所有者の判断、2026-12-20。ADR-0032）。`PACK_DIR` で指定したパックで開発サーバーとビルドが動き、ビルドの前に検査する。パックは `packs/<id>/`。手順書 `docs/self-hosting.md`。設計初版の外部パック読み込み（`?pack=`、フォルダ、キャッシュ）は作らない | 別の id と名前のパックでビルドしたゲームが、そのパックを `packs/<id>/` から読んで起動する e2e。誤りのあるパックでビルドが止まる。パックの外と、データ以外と、`analysis.json` は配らない Unit |
-| M4-3 | 音（SFX / BGM、iOS 解錠、ループ点）、`audio.json` | 解錠前の BGM 要求がキューされ `UNLOCKED` 後に再生される Unit（Sound のフェイク） |
+| M4-3 | 音（SFX / BGM、iOS 解錠、ループ点）、`audio.json`。所有者の判断（2026-12-21。ADR-0033）: 素材は `scripts/sound` で合成（音符と音色はデータ、CC0）、形式は今は WAV（M4-5 で確定）、効果音（core の出来事 + メニュー）と部屋ごとの BGM、既定で鳴らし設定画面に全体 / BGM / 効果音の音量 | 解錠前の BGM 要求がキューされ `UNLOCKED` 後に再生される Unit（Sound のフェイク）。出来事の音が決まった tick に 1 回出て、`World` のハッシュを変えない scenario。コミットした WAV が仕様と一致する Unit |
 | M4-4 | PWA（vite-plugin-pwa、precache、更新プロンプト）、`base` 配下のスコープ | Playwright でプレビュー URL 配下に SW が登録され、オフラインで再読み込みできる |
 | M4-6 | Content-Security-Policy の検討と導入（Phaser の WebGL とシェーダ、Service Worker、外部パックの URL 読み込みとの兼ね合い）。CloudFront の ResponseHeadersPolicy に追加する。外部ゲームの `/play/pocket-crown/`（Flutter Web。`script-src 'wasm-unsafe-eval'` などが要る）も確認の対象にする（ADR-0014 の 2026-11-30 の改訂） | CSP を付けた状態でプレビューの Playwright smoke（パック読込、SW 登録、外部パック読込）が通る。CDK テストで両ビヘイビアの CSP を検証 |
 | M4-5 | 実機検証 | チェックリスト（音の解錠、サイレントスイッチ、音声フォーマット、向き、セーフエリア、フルスクリーン）を iPhone / Android / PC で実施し結果を docs に記録。音声フォーマットを確定して pack-spec を更新 |

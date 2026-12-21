@@ -346,12 +346,16 @@ export function importRoom(
   });
 
   if (!mainSeen) issues.error(file, ['layers'], 'a tile layer named "main" is required');
-  // The room's own properties: only `returnBlocked` (ADR-0030).
+  // The room's own properties: `returnBlocked` (ADR-0030) and `bgm` (ADR-0033).
   let returnBlocked = false;
+  let bgm: string | undefined;
   (map.properties ?? []).forEach((p, i) => {
     if (p.name === 'returnBlocked') {
       if (typeof p.value === 'boolean') returnBlocked = p.value;
       else issues.error(file, ['properties', i, 'value'], 'returnBlocked must be true or false');
+    } else if (p.name === 'bgm') {
+      if (typeof p.value === 'string' && p.value !== '') bgm = p.value;
+      else issues.error(file, ['properties', i, 'value'], 'bgm must be a music name');
     } else {
       issues.warn(file, ['properties', i], `room property "${p.name}" is not read; ignored`);
     }
@@ -375,6 +379,7 @@ export function importRoom(
     ...(zones.length === 0 ? {} : { zones }),
     ...(enemies.length === 0 ? {} : { enemies }),
     ...(returnBlocked ? { returnBlocked: true } : {}),
+    ...(bgm === undefined ? {} : { bgm }),
   };
   gimmickObjects.set(room, gimmicks);
   return room;

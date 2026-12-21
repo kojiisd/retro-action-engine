@@ -39,6 +39,12 @@ export interface UiStrings {
   readonly smoothingProfile: string;
   readonly smoothingLinear: string;
   readonly smoothingNone: string;
+  /** The sound section (ADR-0033). */
+  readonly soundTitle: string;
+  readonly volumeMaster: string;
+  readonly volumeBgm: string;
+  readonly volumeSfx: string;
+  readonly soundNote: string;
   readonly buildInfo: string;
   readonly otherPad: string;
   /** The controls line under the game screen (PC). Public text: the owner confirms changes. */
@@ -95,6 +101,11 @@ const JA: UiStrings = {
   smoothingProfile: '操作感に合わせる',
   smoothingLinear: '滑らか',
   smoothingNone: 'なし（コマ送り）',
+  soundTitle: '音',
+  volumeMaster: '全体',
+  volumeBgm: 'BGM',
+  volumeSfx: '効果音',
+  soundNote: '0 で消えます。音は画面に触れるかキーを押すと鳴り始めます。',
   buildInfo: 'ビルド情報',
   otherPad: 'ほかのパッド',
   help: {
@@ -176,6 +187,11 @@ const EN: UiStrings = {
   smoothingProfile: 'Match the feel',
   smoothingLinear: 'Smooth',
   smoothingNone: 'Off (frame by frame)',
+  soundTitle: 'Sound',
+  volumeMaster: 'Master',
+  volumeBgm: 'Music',
+  volumeSfx: 'Effects',
+  soundNote: '0 turns it off. Sound starts after you touch the screen or press a key.',
   buildInfo: 'Build',
   otherPad: 'other pad',
   help: {

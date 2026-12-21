@@ -2121,3 +2121,75 @@ describe('loadPack: enemies and combat (ADR-0022)', () => {
     });
   });
 });
+
+describe('loadPack: sounds (ADR-0033)', () => {
+  const prop = (name: string, value: unknown) => ({ name, type: typeof value, value });
+  const withAudio = (audio: unknown): Files => {
+    const files = packFiles();
+    edit(files, 'pack.json', (m) => {
+      m.files.audio = 'data/audio.json';
+    });
+    edit(files, 'credits.json', (c) => {
+      c.assets.push({ path: 'audio/jump.wav', author: 'test', license: 'CC0-1.0', source: 'x' });
+      c.assets.push({ path: 'audio/calm.wav', author: 'test', license: 'CC0-1.0', source: 'x' });
+    });
+    edit(files, 'rooms/start.tmj', (m) => {
+      m.properties = [prop('bgm', 'calm')];
+    });
+    files['data/audio.json'] = audio;
+    return files;
+  };
+  const AUDIO = {
+    sfx: { hop: { src: ['../audio/jump.wav'], volume: 0.5 } },
+    bgm: { calm: { src: ['../audio/calm.wav'], loopStart: 1.5 } },
+    events: { jump: 'hop', menuMove: 'hop' },
+  };
+
+  it('reads the effects, the music of each room and the events, with URLs', async () => {
+    const { runtime, warnings } = await loadPack(memoryFetch(withAudio(AUDIO)), BASE);
+    expect(warnings).toEqual([]);
+    expect(runtime.audio).toEqual({
+      sfx: { hop: { src: [`${BASE}audio/jump.wav`], volume: 0.5 } },
+      bgm: { calm: { src: [`${BASE}audio/calm.wav`], loopStart: 1.5 } },
+      events: { jump: 'hop', menuMove: 'hop' },
+    });
+    expect(runtime.rooms.start?.bgm).toBe('calm');
+  });
+
+  it('rejects unknown effects and music, a loop backwards, and sounds without credits', async () => {
+    const files = withAudio({
+      sfx: { hop: { src: ['../audio/jump.wav', '../audio/hop.wav'] } },
+      bgm: { other: { src: ['../audio/calm.wav'], loopStart: 4, loopEnd: 2 } },
+      events: { land: 'thud' },
+    });
+    expect(await issuesOf(files)).toEqual(
+      expect.arrayContaining([
+        'data/audio.json#/bgm/other/loopEnd: loopEnd must come after loopStart',
+        'data/audio.json#/events/land: sound effect "thud" is not defined',
+        'rooms/start.tmj#/properties: bgm "calm" is not defined',
+        'credits.json#/assets: no entry for "audio/hop.wav", which the pack uses',
+      ]),
+    );
+    const unknownEvent = withAudio({ ...AUDIO, events: { sneeze: 'hop' } });
+    expect(
+      (await issuesOf(unknownEvent)).some((i) => i.startsWith('data/audio.json#/events')),
+    ).toBe(true);
+  });
+
+  it('needs the audio file for a room with music, and a name for it', async () => {
+    const files = withAudio(AUDIO);
+    edit(files, 'pack.json', (m) => {
+      delete m.files.audio;
+    });
+    expect(await issuesOf(files)).toEqual([
+      'rooms/start.tmj#/properties: bgm "calm" needs files.audio',
+    ]);
+    const empty = withAudio(AUDIO);
+    edit(empty, 'rooms/start.tmj', (m) => {
+      m.properties = [prop('bgm', '')];
+    });
+    expect(await issuesOf(empty)).toEqual([
+      'rooms/start.tmj#/properties/0/value: bgm must be a music name',
+    ]);
+  });
+});

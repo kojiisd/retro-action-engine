@@ -1,4 +1,4 @@
-import { ACTIONS, type ActionId } from '@retro-action-engine/core';
+import { ACTIONS, type ActionId, SOUND_EVENTS, UI_SOUND_EVENTS } from '@retro-action-engine/core';
 import { z } from 'zod';
 
 const px = z.number().finite();
@@ -435,6 +435,32 @@ export const uiSchema = z.object({
     })
     .optional(),
 });
+
+/** A sound file, in the formats offered, the first one the browser plays first (ADR-0033). */
+const soundSrc = z.array(name).min(1);
+/** Loudness against the others, 0 to 1. */
+const volume = z.number().min(0).max(1);
+const seconds = z.number().finite().nonnegative();
+
+/**
+ * The sounds (`audio.json`, docs/pack-spec.md 4.9, ADR-0033): effects, music, and which effect
+ * each engine event plays. Times in seconds.
+ */
+export const audioSchema = z.object({
+  sfx: z.record(name, z.object({ src: soundSrc, volume: volume.optional() })),
+  bgm: z.record(
+    name,
+    z.object({
+      src: soundSrc,
+      volume: volume.optional(),
+      // The loop: from loopEnd (default: the end) back to loopStart (default: the start).
+      loopStart: seconds.optional(),
+      loopEnd: seconds.optional(),
+    }),
+  ),
+  events: z.partialRecord(z.enum([...SOUND_EVENTS, ...UI_SOUND_EVENTS]), name),
+});
+export type AudioJson = z.infer<typeof audioSchema>;
 
 /**
  * Where each asset came from (`credits.json`, docs/pack-spec.md 11): one entry per file, with its

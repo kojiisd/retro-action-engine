@@ -38,6 +38,7 @@
 | [ADR-0030](ADR-0030-return-item.md) | 戻れるアイテム | M3-8 | Accepted |
 | [ADR-0031](ADR-0031-reach-check.md) | パックの到達可能性の検査 | A-4 | Accepted |
 | [ADR-0032](ADR-0032-build-with-own-pack.md) | 自分のパックでビルドして配備する | M4-2 | Accepted |
+| [ADR-0033](ADR-0033-sound.md) | 音（効果音、部屋ごとの BGM、音量） | M4-3 | Accepted |
 
 ## 書式
 

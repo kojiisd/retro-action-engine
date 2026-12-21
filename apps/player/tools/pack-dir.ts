@@ -18,6 +18,11 @@ export const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.json': 'application/json',
   '.tmj': 'application/json',
   '.png': 'image/png',
+  // Sounds (ADR-0033): WAV for now; the formats are settled in M4-5.
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
 };
 
 export const typeOf = (file: string): string | undefined =>

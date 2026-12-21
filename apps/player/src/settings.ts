@@ -14,12 +14,23 @@ export interface DebugSettings {
   readonly desynchronized: boolean;
 }
 
-/** `settings:global` (ADR-0011, revisions M2-2 and M2-3): what does not depend on the pack. */
+/** Volume levels (ADR-0033), each 0 (silent) to `VOLUME_LEVELS`. */
+export interface VolumeSettings {
+  readonly master: number;
+  readonly bgm: number;
+  readonly sfx: number;
+}
+
+/** The top volume level. */
+export const VOLUME_LEVELS = 10;
+
+/** `settings:global` (ADR-0011, revisions M2-2, M2-3 and M4-3): what does not depend on the pack. */
 export interface GlobalSettings {
   readonly settingsVersion: 1;
   readonly touchPad: TouchPadMode;
   readonly interpolation: InterpolationMode;
   readonly debug: DebugSettings;
+  readonly volume: VolumeSettings;
 }
 
 /** The screen's orientation: the virtual pad keeps one layout for each (9.5). */
@@ -46,11 +57,14 @@ export const DEFAULT_DEBUG: DebugSettings = {
   latency: false,
   desynchronized: false,
 };
+/** Sound on from the start (ADR-0033), the music a little under the effects. */
+export const DEFAULT_VOLUME: VolumeSettings = { master: 8, bgm: 6, sfx: 8 };
 export const DEFAULT_GLOBAL: GlobalSettings = {
   settingsVersion: 1,
   touchPad: 'auto',
   interpolation: 'profile',
   debug: DEFAULT_DEBUG,
+  volume: DEFAULT_VOLUME,
 };
 export const DEFAULT_TOUCH_LAYOUTS: TouchLayouts = { landscape: null, portrait: null };
 export const DEFAULT_PACK: PackSettings = {
@@ -85,6 +99,16 @@ export function parseGlobal(value: unknown, warn: Warn): GlobalSettings {
   };
   const debug = isRecord(value.debug) ? value.debug : {};
   const flag = (field: keyof DebugSettings) => debug[field] === true;
+  const volume = isRecord(value.volume) ? value.volume : {};
+  const level = (field: keyof VolumeSettings): number => {
+    const v = volume[field];
+    if (v === undefined) return DEFAULT_VOLUME[field];
+    if (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= VOLUME_LEVELS) {
+      return v as number;
+    }
+    warn(`settings:global volume.${field} "${String(v)}" is not a level; using the default`);
+    return DEFAULT_VOLUME[field];
+  };
   return {
     settingsVersion: 1,
     touchPad: pick('touchPad', ['auto', 'show', 'hide'], DEFAULT_GLOBAL.touchPad),
@@ -98,6 +122,7 @@ export function parseGlobal(value: unknown, warn: Warn): GlobalSettings {
       latency: flag('latency'),
       desynchronized: flag('desynchronized'),
     },
+    volume: { master: level('master'), bgm: level('bgm'), sfx: level('sfx') },
   };
 }
 

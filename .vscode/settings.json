@@ -44,6 +44,10 @@
       "url": "./schemas/events.schema.json"
     },
     {
+      "fileMatch": ["**/packs/*/data/audio.json"],
+      "url": "./schemas/audio.schema.json"
+    },
+    {
       "fileMatch": ["**/packs/*/data/ui.json"],
       "url": "./schemas/ui.schema.json"
     },

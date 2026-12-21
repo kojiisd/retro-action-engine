@@ -1,6 +1,7 @@
 import type { FrameView, PackRuntime } from '@retro-action-engine/core';
 import { glyphIndex, type LoadedRuntime, layoutText } from '@retro-action-engine/pack';
 import * as Phaser from 'phaser';
+import { AudioDirector, bgmCacheKey, sfxCacheKey, type Volumes } from './audio';
 import { fadeAmount } from './fade';
 import { HUD_PAD, hudIcons, hudLayout } from './hud';
 import {
@@ -11,6 +12,7 @@ import {
   interpolateSprites,
 } from './interpolate';
 import { colorOf, type OverlayView } from './overlay';
+import { PhaserSound } from './phaser-sound';
 import { integerZoom, type Scaling } from './scaling';
 import { tileLayerPlans } from './tile-layers';
 
@@ -39,6 +41,12 @@ export interface RendererOptions {
   readonly scaling?: Scaling;
   /** The in-game menu over everything (ADR-0020), read every frame; null when it is closed. */
   readonly overlay?: () => OverlayView | null;
+  /**
+   * The sounds (ADR-0033), read once per frame after `frame`: the app's own sound events since
+   * the last frame (menus, `UiSoundEvent`) and the volumes. Silent when absent, or when the pack
+   * has no `audio.json`.
+   */
+  readonly audio?: () => { readonly events: readonly string[]; readonly volumes: Volumes };
 }
 
 /** Texture key of the menu font (ADR-0020). */
@@ -79,6 +87,8 @@ class GameScene extends Phaser.Scene {
   private readonly overlayGlyphs: Phaser.GameObjects.Image[] = [];
   private readonly overlaySprites: Phaser.GameObjects.Sprite[] = [];
   private glyphOf: ((ch: string) => number) | undefined;
+  private sounds: PhaserSound | undefined;
+  private director: AudioDirector | undefined;
 
   constructor(private readonly options: RendererOptions) {
     super({ key: 'game' });
@@ -91,6 +101,16 @@ class GameScene extends Phaser.Scene {
     }
     for (const [key, tileset] of Object.entries(assets.tilesets)) {
       this.load.image(key, tileset.image);
+    }
+    // Sounds (ADR-0033): a file that cannot be read or decoded leaves its sound out.
+    const audio = this.options.runtime.audio;
+    if (audio !== undefined && this.options.audio !== undefined) {
+      for (const [key, def] of Object.entries(audio.sfx)) {
+        this.load.audio(sfxCacheKey(key), [...def.src]);
+      }
+      for (const [key, def] of Object.entries(audio.bgm)) {
+        this.load.audio(bgmCacheKey(key), [...def.src]);
+      }
     }
     const font = this.options.runtime.ui?.font;
     if (font !== undefined) {
@@ -139,6 +159,17 @@ class GameScene extends Phaser.Scene {
       const font = runtime.ui?.font;
       if (font !== undefined) this.glyphOf = glyphIndex(font);
     }
+    const audio = runtime.audio;
+    if (
+      audio !== undefined &&
+      this.options.audio !== undefined &&
+      this.sound instanceof Phaser.Sound.WebAudioSoundManager
+    ) {
+      const sounds = new PhaserSound(this.sound, this.cache.audio, document);
+      this.sounds = sounds;
+      this.director = new AudioDirector(audio, sounds);
+      this.events.once(Phaser.Scenes.Events.DESTROY, () => this.sounds?.destroy());
+    }
     this.options.onReady?.();
   }
 
@@ -184,7 +215,22 @@ class GameScene extends Phaser.Scene {
     this.drawColliders(view);
     this.drawHud(view, this.options.runtime);
     this.drawOverlay(this.options.overlay?.() ?? null);
+    this.playSounds(view);
     this.options.afterDraw?.();
+  }
+
+  /** The frame's sound events and the room's music (ADR-0033); no music once the game is over. */
+  private playSounds(view: FrameView): void {
+    const director = this.director;
+    const app = this.options.audio;
+    if (director === undefined || app === undefined) return;
+    const { events, volumes } = app();
+    const room = this.options.runtime.rooms[view.curr.room];
+    director.frame({
+      events: events.length === 0 ? view.sounds : [...view.sounds, ...events],
+      music: view.ui.gameOver ? null : (room?.bgm ?? null),
+      volumes,
+    });
   }
 
   private drawColliders(view: FrameView): void {
@@ -365,7 +411,11 @@ export function startRenderer(parent: HTMLElement, options: RendererOptions): ()
     desynchronized: options.desynchronized === true,
     // Input comes from the `input` package (docs/input-and-feel.md 3.4); Phaser's is off.
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-    audio: { noAudio: true },
+    // Sound only when the pack has some and the app plays it (ADR-0033).
+    audio:
+      options.runtime.audio === undefined || options.audio === undefined
+        ? { noAudio: true }
+        : { disableWebAudio: false },
     fps: { smoothStep: false },
     scale:
       scaling.kind === 'fit'

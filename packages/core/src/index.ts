@@ -95,6 +95,7 @@ export type {
 export type {
   AnimationDef,
   AssetManifest,
+  AudioDef,
   BehaviorAction,
   BehaviorCondition,
   BehaviorSpec,
@@ -115,6 +116,7 @@ export type {
   HpRules,
   HurtRules,
   ItemDef,
+  MusicDef,
   NamedEvent,
   PackRuntime,
   PartyRules,
@@ -126,6 +128,7 @@ export type {
   RulesDef,
   ScreenFlipCameraDef,
   ScrollCameraDef,
+  SoundDef,
   SpriteDef,
   StartState,
   UiDef,
@@ -161,6 +164,12 @@ export {
   type UiMember,
   type UiState,
 } from './sim/sim';
+export {
+  SOUND_EVENTS,
+  type SoundEvent,
+  UI_SOUND_EVENTS,
+  type UiSoundEvent,
+} from './sim/sounds';
 export { effectiveTags } from './sim/tags';
 export { type ItemCheck, itemCheck, itemUsable } from './sim/use-item';
 export { type ColliderFx, type EntityInit, EntityStore } from './world/entity-store';

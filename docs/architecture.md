@@ -24,7 +24,7 @@
 
 ## 3. パッケージ構成と依存方向
 
-エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` 、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）と、一覧の OGP 画像を書き出す `scripts/ogp`（手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` と `solver`（到達可能性の検査、A-4、ADR-0031）だけに依存し、どこからも import されない。
+エンジンのパッケージは 6 つ。ほかに、エンジンから独立した `infra`、サイトのトップのゲーム一覧 `apps/gallery`、サイト全体を組み立てる `scripts/site` 、パックのメニューのフォント画像を書き出す `scripts/font`（M3-6a、ADR-0020。手で動かす道具で、どこからも import されない）、パックの音を合成する `scripts/sound`（M4-3、ADR-0033。同じく手で動かす道具）と、一覧の OGP 画像を書き出す `scripts/ogp`（手で動かす道具で、どこからも import されない）がある（`scripts/site` は M1-1 で追加）。解析ツールの `solver`（A-1 で追加）は `core` だけに依存し（テストファイルだけはサンプルパックを読むために `pack` も使う。A-3b、ADR-0029）、エンジンの実行時には含めない。リプレイ機能は `core` に含める。パックを検査する道具の `pack-cli`（M4-1、ADR-0006）は `core` と `pack` と `solver`（到達可能性の検査、A-4、ADR-0031）だけに依存し、どこからも import されない。
 
 ```mermaid
 graph BT
@@ -71,6 +71,7 @@ graph BT
 | `apps/gallery` | `scripts/site`（`vite.config.ts` からのみ） | エンジンの全パッケージ | サイトのトップ（`/`）のゲーム一覧。`site.json` からカードを作る。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 | `scripts/site` | なし | エンジンと各アプリ（パッケージ名で呼ぶだけ） | `site.json` の検証と、サイト全体の組み立て（`pnpm site:build`。一覧をルートに、各ゲームを `play/<slug>/` に）。外部ゲーム（別リポジトリがアップロードする）はビルドせず、本番デプロイの除外（`external-keys.ts`）だけを出す |
 | `scripts/font` | なし | すべて | BDF のフォントから、パックのメニューのフォント画像と `ui.json` の文字の一覧を書き出す（ADR-0020） |
+| `scripts/sound` | なし（Node の組み込みモジュールだけ） | すべて | 波形と音符の仕様から、パックの効果音と BGM の WAV と `audio.json` のループ点を書き出す（M4-3、[ADR-0033](decisions/ADR-0033-sound.md)。手で動かす道具で、どこからも import されない） |
 | `scripts/ogp` | なし（Node の組み込みモジュールだけ） | すべて。外部ライブラリを依存に加えること | 一覧の OGP 画像（`apps/gallery/public/ogp.png`）を `scripts/ogp/ogp.json` とカードの画像から書き出す。画像の道具（satori、sharp）はリポジトリの依存にせず、版を固定してリポジトリの外の一時ディレクトリに入れ、実行時に読み込む（`--tools`）。フォント（Noto Sans JP）は実行のたびに Google Fonts から使う文字だけを取る |
 | `infra` | `aws-cdk-lib`、`constructs` | エンジンの全パッケージ | 証明書スタック（us-east-1、ACM）とメインスタック（S3 + CloudFront、Route 53 の Alias、OIDC、IAM ロール 2 本）。[ADR-0014](decisions/ADR-0014-deploy-and-infra.md) |
 
@@ -129,7 +130,7 @@ sequenceDiagram
 ```
 
 - tick を回すのは core の `GameSession`（M1-5）。`renderer-phaser` は `input` を import できないため、Scene の `update` は `apps/player` が渡す `frame` 関数を呼ぶだけで、返った `FrameView`（スナップショット 2 つと `alpha` と `ui`）を描く。描画側は `World` に触れない。
-- `StepOutput` の `audio` は M3 で追加する。`transition`（部屋の移動の段階、M3-1）は描画の演出のための情報で、部屋の移動そのものは `step` の中で完結する（ADR-0018）。ドライバは何もしない。
+- `StepOutput` の `sounds`（M4-3、[ADR-0033](decisions/ADR-0033-sound.md)）は、`step` が tick の前後の `World` を比べて決める音のきっかけで、`World` には書かない。`transition`（部屋の移動の段階、M3-1）は描画の演出のための情報で、部屋の移動そのものは `step` の中で完結する（ADR-0018）。ドライバは何もしない。
 - `ticks == 0` のフレーム（120Hz 以上の表示で起こる）は `alpha` だけが進み、前回と今回の `RenderSnapshot` の間を補間して描く。
 - `dropped == true` はフレーム時間をクランプして時間を捨てたことを意味し、InputBuffer の再同期トリガになる（[input-and-feel.md](input-and-feel.md) のエッジ規則 7）。
 
@@ -148,7 +149,7 @@ sequenceDiagram
 | 7 | `events` | トリガから Action 列を実行し、フラグ・所持品・パーティ・spawn を更新（M3-3 はゾーンの出入りとフラグ・所持品、ADR-0021） |
 | 8 | `camera` | カメラモードに従って位置を更新（screenFlip / scroll）。その後に、体の中心がある画面を地図の「行った画面」に記録する（M3-6b、ADR-0020 の改訂） |
 | 9 | `timers` | 無敵時間、アニメーションフレーム（倒した敵の演出も。ADR-0022 の改訂）、落としたものと弾の残り時間（ADR-0024、ADR-0026）、cooldown の減算 |
-| 10 | `output` | `RenderSnapshot`、`AudioCue[]`、`UiState`、`TransitionView` を生成 |
+| 10 | `output` | `RenderSnapshot`、`UiState`、`TransitionView` を生成。音のきっかけ（`SoundEvent[]`）は `step` が tick の前後を比べて足す（ADR-0033） |
 
 部屋の移動中（`World.transition` の段階が `out` か `in`、ADR-0018）は、1〜9 を行わずに段階の tick を進め、`output` だけを行う。消える段階が終わった tick に部屋を移る。ゲームオーバー（`World.gameOver`、ADR-0028）の後は、1〜9 を行わずに tick だけを進めて `output` を行う。画面切替のスクロール演出で `pauseSimulation` のときも同じく、カメラの演出だけを進める（M3-2、ADR-0009 の改訂履歴）。
 
@@ -280,12 +281,12 @@ export interface Simulation {
 
 export type WorldHash = readonly [number, number];
 
-// M1-5 時点の StepOutput は ui（activeCharacterId と canSwitch）と render。audio と transition は M3。
 export interface StepOutput {
   render: RenderSnapshot;
-  audio: AudioCue[];
   ui: UiState;
   transition: TransitionView | null; // 部屋の移動中だけ（M3-1）
+  notices: Notice[];                 // 拾った、セーブポイント（M3-3、M3-5a）
+  sounds: SoundEvent[];              // 音のきっかけ（M4-3、ADR-0033）。SOUND_EVENTS の順、1 tick に各 1 回
 }
 
 export interface RenderSnapshot {
@@ -307,10 +308,11 @@ export interface RenderSprite {
   teleported: boolean; // この tick で移動せずに位置が変わった（補間しない。ADR-0003）
 }
 
-export interface AudioCue {
-  kind: 'sfx' | 'bgm' | 'stopBgm';
-  key: string;
-}
+// 出来事の名前だけを出し、どの音を鳴らすかはパックの audio.json の events が決める（ADR-0033）。
+// BGM は core が出さず、描画層が部屋の bgm から選ぶ。
+export type SoundEvent =
+  | 'jump' | 'land' | 'attack' | 'enemyHit' | 'enemyDefeat' | 'shoot' | 'hurt' | 'heal' | 'pickup'
+  | 'break' | 'press' | 'save' | 'door' | 'warp' | 'partySwitch' | 'down' | 'gameOver';
 
 export interface UiState {
   activeCharacterId: string;
@@ -376,7 +378,7 @@ export function advance(state: LoopState, frameMs: number, cfg: LoopConfig): Adv
 - Phaser の `Game` と `Scene` を生成し、`scene.update(time, delta)` からループドライバを呼ぶ。
 - `RenderSnapshot` を prev/curr の 2 世代保持し、`alpha` で線形補間して Sprite の位置とカメラの scroll を設定する。操作感プロファイルの `interpolation: 'none'` では curr をそのまま使う。
 - `RoomData.renderLayers` から `make.tilemap({ data })` で Tilemap を作り、`createLayer` で描く。1 タイルセットのレイヤは `gpu: true`（`TilemapGPULayer`）を選べる。
-- `AudioCue` を Phaser の Sound で再生する。iOS の解錠（`sound.unlock()`、`Sound.Events.UNLOCKED`）を扱う。
+- 音を Phaser の Sound で再生する（[ADR-0033](decisions/ADR-0033-sound.md)）。`AudioDirector` が `FrameView.sounds` とアプリのメニューの音から効果音を、いる部屋の `bgm` から BGM を決める。解錠（`Sound.Events.UNLOCKED`）の前の BGM の要求は覚えておき、解錠の後に鳴らす。ループ点のある BGM は `sound.context` の自前の `AudioBufferSourceNode`。
 - HUD はプレイ領域外（`hudReserve`）に `scrollFactor 0` のレイヤで描く。カメラの viewport は `setViewport(0, hudReserve.top, width, height - top - bottom)`。
 - アセットの取得: URL パックは `load.setBaseURL` と `load.atlas/image/audio`、ローカルディレクトリパックは Blob から `textures.addAtlas` / `textures.addImage` / `sound.decodeAudio` で登録する。
 
@@ -389,7 +391,7 @@ export function advance(state: LoopState, frameMs: number, cfg: LoopConfig): Adv
 | タイル描画 | `scene.make.tilemap({ data, tileWidth, tileHeight })`, `Tilemap.addTilesetImage`, `Tilemap.createLayer(0, tileset, 0, 0, gpu)`, `TilemapGPULayer.generateLayerDataTexture()` | GPU レイヤは直交マップと 1 タイルセットのみ。タイル編集後は再生成が必要 |
 | スプライト | `scene.add.sprite`, `setTexture`, `setFrame`, `setFlipX`, `setPosition`, `setDepth`, `setVisible`, `vertexRoundMode` | Phaser の Animation は使わず、コアのフレーム状態をそのまま設定する |
 | カメラ | `Camera.setScroll`, `setRoundPixels`, `setViewport`, `fadeIn/fadeOut` | 境界クランプはコアが行うため `setBounds` は使わない |
-| 音 | `WebAudioSoundManager.unlock()`, `locked`, `Sound.Events.UNLOCKED`, `sound.add(key, { loop })`, `sound.decodeAudio(key, arrayBuffer)`, `sound.context` | `SoundConfig` に `loopStart/loopEnd` は無い。ループ点付き BGM が必要なら `sound.context` を共有する自前の `AudioBufferSourceNode` で再生する（要確認: サンプルパックで必要か） |
+| 音 | `WebAudioSoundManager`: `locked`, `context`, `destination`, `setVolume`, `play(key, { volume })`、`Sound.Events.UNLOCKED`、`load.audio(key, urls)`、`cache.audio.get(key)`（`AudioBuffer`） | `SoundConfig` に `loopStart/loopEnd` は無いため、BGM は `sound.context` の自前の `AudioBufferSourceNode` を `destination` につなぐ（M4-3、ADR-0033）。解錠は Phaser が `document.body` のイベントで行う |
 | ローダ | `load.setBaseURL`, `load.setCORS`, `load.atlas`, `load.image`, `load.audio`, `textures.addAtlas`, `textures.addImage`, `textures.addSpriteSheet` | 外部パックは CORS が必要 |
 | スケール | `Scale.FIT`, `ScaleManager.getMaxZoom()`, `setZoom()`, `startFullscreen()`, `lockOrientation()`, `Scale.Events.FULLSCREEN_UNSUPPORTED`, `ORIENTATION_CHANGE` | 整数倍スケール優先、入らなければ FIT |
 
@@ -417,6 +419,7 @@ retro-action-engine/
 ├─ infra/                    # AWS CDK（ACM、S3 + CloudFront、Route 53、OIDC、IAM）。手順書は infra/README.md
 ├─ scripts/site/             # site.json の検証とサイト全体の組み立て（pnpm site:build）
 ├─ scripts/font/             # メニューのフォント画像の書き出し（手で動かす。ADR-0020）
+├─ scripts/sound/            # 効果音と BGM の合成（手で動かす。ADR-0033）。サンプルの仕様は sample.json
 ├─ scripts/ogp/              # 一覧の OGP 画像の書き出し（手で動かす。画像の道具はリポジトリの外に入れる）
 ├─ site.json                 # 一覧に載せるゲームと各ゲームの slug（公開情報。変更は所有者が確認）
 ├─ schemas/                  # zod から生成した JSON Schema（pnpm schema:emit。VS Code の補完は .vscode/settings.json）

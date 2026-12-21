@@ -11,6 +11,7 @@ import { type RenderSnapshot, renderSnapshot } from '../sim/output';
 import { activeCharacter, canSwitch, type SwitchCheck, switchCheck } from '../sim/party';
 import { progressOf } from '../sim/progress';
 import { createWorld, step, type UiState, uiInventory, uiParty } from '../sim/sim';
+import type { SoundEvent } from '../sim/sounds';
 import { type ItemCheck, itemCheck } from '../sim/use-item';
 import type { World } from '../world/world';
 
@@ -35,6 +36,8 @@ export interface FrameView {
   readonly transition: TransitionView | null;
   /** What the ticks of this frame told the player about (ADR-0021), in tick order. */
   readonly notices: readonly Notice[];
+  /** The sound events of the ticks of this frame (ADR-0033), in tick order. */
+  readonly sounds: readonly SoundEvent[];
 }
 
 /**
@@ -54,6 +57,7 @@ export class GameSession {
   private ui: UiState;
   private transition: TransitionView | null = null;
   private notices: Notice[] = [];
+  private sounds: SoundEvent[] = [];
   private observer: ((tick: number, hash: WorldHash) => void) | undefined;
   private dropped = 0;
   /** A command for the next live tick (the menu, ADR-0020). */
@@ -76,6 +80,7 @@ export class GameSession {
   /** Runs the ticks this frame time allows. */
   frame(frameMs: number): FrameView {
     this.notices = [];
+    this.sounds = [];
     const result = this.driver.frame(frameMs);
     return {
       prev: this.prev,
@@ -85,6 +90,7 @@ export class GameSession {
       ui: this.ui,
       transition: this.transition,
       notices: this.notices,
+      sounds: this.sounds,
     };
   }
 
@@ -223,6 +229,7 @@ export class GameSession {
     this.ui = out.ui;
     this.transition = out.transition;
     if (out.notices.length > 0) this.notices.push(...out.notices);
+    if (out.sounds.length > 0) this.sounds.push(...out.sounds);
     this.observer?.(this.world.tick, hashWorld(this.world));
   }
 

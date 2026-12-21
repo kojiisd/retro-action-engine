@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GLOBAL,
   DEFAULT_PACK,
+  DEFAULT_VOLUME,
   effectiveInterpolation,
   type KeyValueStore,
   memoryStore,
@@ -59,6 +60,7 @@ describe('SettingsStore', () => {
       touchPad: 'hide' as const,
       interpolation: 'none' as const,
       debug: { hitboxes: true, latency: false, desynchronized: true },
+      volume: { master: 3, bgm: 0, sfx: 10 },
     };
     await a.saveGlobal(global);
     await a.savePack(PACK);
@@ -135,8 +137,22 @@ describe('parseGlobal', () => {
       touchPad: 'auto',
       interpolation: 'linear',
       debug: { hitboxes: true, latency: false, desynchronized: false },
+      volume: DEFAULT_VOLUME,
     });
     expect(warnings).toEqual(['settings:global touchPad "sideways" is unknown; using "auto"']);
+  });
+
+  it('reads each volume level on its own (ADR-0033): 0 is kept, a bad one is the default', () => {
+    const warnings: string[] = [];
+    const parsed = parseGlobal(
+      { settingsVersion: 1, volume: { master: 0, bgm: 11, sfx: 2.5 } },
+      (w) => warnings.push(w),
+    );
+    expect(parsed.volume).toEqual({ master: 0, bgm: DEFAULT_VOLUME.bgm, sfx: DEFAULT_VOLUME.sfx });
+    expect(warnings).toEqual([
+      'settings:global volume.bgm "11" is not a level; using the default',
+      'settings:global volume.sfx "2.5" is not a level; using the default',
+    ]);
   });
 
   it('fills fields added later (M2-3) from the defaults, without a warning', () => {

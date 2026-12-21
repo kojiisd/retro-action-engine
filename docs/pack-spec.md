@@ -678,18 +678,15 @@ Tiled の外部タイルセット形式をそのまま使う。`image` はタイ
 - `engine.formatVersion` はパックが要求する仕様範囲。エンジンが範囲外なら理由を表示して拒否する。
 - `saveCompat` はパックが読み込めるセーブの `packVersion` の範囲。範囲外のセーブは読み込みを拒否し、エクスポートを案内する。`>=`、`>`、`<=`、`<`、`=` の比較を空白で並べた形だけを読む（`^`、`~`、`||` は読み込み時に拒否する。ADR-0027）。
 
-## 10. 外部パックの読み込み
+## 10. 自分のパックでビルドする（M4-2、ADR-0032）
 
-| ソース | 指定方法 | 備考 |
-| --- | --- | --- |
-| `builtin` | 既定 | リポジトリの `packs/sample/`。`apps/player` のビルドで `packs/sample/` として配信する（M1-5） |
-| `url` | `?pack=https://example.net/my-pack/` | 末尾 `/` のディレクトリ URL。CORS（`Access-Control-Allow-Origin`）が必要。http は拒否 |
-| `localDirectory` | 設定画面の「フォルダを開く」 | File System Access API。未対応ブラウザは `<input webkitdirectory>`。iOS は zip を選択 |
-| `cached` | 設定画面の一覧 | 読み込み済みパックを IndexedDB から復元 |
+ゲーム（`apps/player`）は、ビルドに入れた 1 つのパックを読む。どのパックを入れるかは環境変数 `PACK_DIR` で決める（無ければ `packs/sample`）。手順は [self-hosting.md](self-hosting.md)。
 
-- 初回読み込み時に出所（URL またはフォルダ名）、`name`、`version`、`licenses` を表示して確認を求める。
-- 読み込んだ外部パックは `url + version` をキーに IndexedDB に保存し、オフラインでも選べる。
-- 外部パックのコードは読み込まない。`scripts/` があっても無視し警告する。
+- `PACK_DIR` は絶対パスか、リポジトリの直下からの相対パス。`pnpm dev`（開発サーバー）と `pnpm game:build` が読む。
+- パックは `packs/<pack.json の id>/` に入る（サンプルは `packs/sample/`）。
+- ビルドの前に `loadPack` と同じ検査をし、誤りがあればビルドを止める。
+- 入るのはデータ（`.json`、`.tmj`、`.png`）だけ。`files.analysis`（4.12）は入らない。パックのコードは読み込まない（ADR-0005）。
+- 所有者のサイトで他人のパックを読む機能（URL の `?pack=`、フォルダを開く、IndexedDB のキャッシュ）は作らない（設計初版の案。ADR-0032 で置き換えた）。
 
 ## 11. ライセンスとクレジット
 

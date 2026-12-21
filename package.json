@@ -13,6 +13,8 @@
     "test": "vitest run",
     "depcruise": "depcruise packages apps infra scripts --config .dependency-cruiser.cjs",
     "build": "pnpm -r --if-present run build",
+    "dev": "pnpm --filter @retro-action-engine/player dev",
+    "game:build": "pnpm --filter @retro-action-engine/player build",
     "site:build": "node scripts/site/src/build-site.ts",
     "pack:validate": "pnpm --filter @retro-action-engine/pack-cli build && node packages/pack-cli/dist/bin/main.js validate",
     "pack:reach": "pnpm --filter @retro-action-engine/pack-cli build && node packages/pack-cli/dist/bin/main.js reach",

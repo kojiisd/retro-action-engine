@@ -36,7 +36,7 @@
           "cy": 0.72,
           "radius": 0.22,
           "deadzoneRatio": 0.25,
-          "floating": false
+          "floating": true
         },
         "buttons": [
           {
@@ -56,6 +56,12 @@
             "cx": 0.76,
             "cy": 0.56,
             "radius": 0.09
+          },
+          {
+            "action": "menu",
+            "cx": 0.9,
+            "cy": 0.3,
+            "radius": 0.07
           }
         ]
       }

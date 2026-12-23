@@ -56,6 +56,9 @@ const LAYERS = {
   'site-tools': { dir: 'scripts/site', name: '@retro-action-engine/site-tools', allowed: [] },
   // Writes a pack's menu font from BDF files (ADR-0020). Run by hand; nothing imports it.
   'font-tools': { dir: 'scripts/font', name: '@retro-action-engine/font-tools', allowed: [] },
+  // Writes a pack's sounds from a spec of waves and notes (ADR-0033). Run by hand; nothing
+  // imports it.
+  'sound-tools': { dir: 'scripts/sound', name: '@retro-action-engine/sound-tools', allowed: [] },
   // Writes the gallery's OGP image. Run by hand; nothing imports it. Its image tools (satori,
   // sharp) are installed outside the repository and loaded at run time, not imported.
   'ogp-tools': { dir: 'scripts/ogp', name: '@retro-action-engine/ogp-tools', allowed: [] },

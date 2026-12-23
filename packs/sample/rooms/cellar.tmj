@@ -12,6 +12,7 @@
   "tileheight": 16,
   "nextlayerid": 5,
   "nextobjectid": 13,
+  "properties": [{ "name": "bgm", "type": "string", "value": "cellar" }],
   "tilesets": [
     {
       "firstgid": 1,

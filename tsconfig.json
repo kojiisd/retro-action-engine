@@ -12,6 +12,7 @@
     { "path": "apps/gallery" },
     { "path": "scripts/site" },
     { "path": "scripts/font" },
+    { "path": "scripts/sound" },
     { "path": "scripts/ogp" }
   ]
 }

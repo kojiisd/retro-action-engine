@@ -496,30 +496,40 @@ type GamepadInputId =
 - `scroll.snapToTileRows: true` はまだ使えない（読み込み時に拒否する）。
 - 部屋はビュー（プレイ領域）より大きくてよい。カメラは部屋の境界の内側に収める。
 
-### 4.9 `audio.json`
+### 4.9 `audio.json`（任意、M4-3、ADR-0033）
 
 ```ts
 interface AudioDef {
-  sfx: Record<string, { src: string[]; volume?: number }>;         // 複数形式を優先順に
-  bgm: Record<string, { src: string[]; loopStart?: number; loopEnd?: number; volume?: number }>; // 秒
-  events: { jump?: string; land?: string; hit?: string; pickup?: string; switch?: string; menuMove?: string; menuConfirm?: string };
+  sfx: Record<string, { src: string[]; volume?: number }>;  // src は同じ音の形式違いを優先順に
+  bgm: Record<string, { src: string[]; volume?: number; loopStart?: number; loopEnd?: number }>; // 秒
+  events: Partial<Record<SoundEvent | UiSoundEvent, string>>; // 出来事 → sfx のキー
 }
 ```
 
 ```json
 {
   "sfx": {
-    "jump": { "src": ["audio/sfx/jump.ogg", "audio/sfx/jump.m4a"] },
-    "hit": { "src": ["audio/sfx/hit.ogg", "audio/sfx/hit.m4a"] }
+    "jump": { "src": ["../audio/sfx/jump.wav"], "volume": 0.6 },
+    "menu-move": { "src": ["../audio/sfx/menu-move.wav"], "volume": 0.5 }
   },
   "bgm": {
-    "hub": { "src": ["audio/bgm/hub.ogg", "audio/bgm/hub.m4a"], "loopStart": 4.0, "loopEnd": 36.0 }
+    "hub": { "src": ["../audio/bgm/hub.wav"], "volume": 0.7, "loopStart": 1.714, "loopEnd": 15.428 }
   },
-  "events": { "jump": "jump", "hit": "hit" }
+  "events": { "jump": "jump", "menuMove": "menu-move" }
 }
 ```
 
-`loopStart / loopEnd` を使う BGM は、Phaser の `SoundConfig` にループ点が無いため、描画層が `sound.context` を共有する自前の `AudioBufferSourceNode` で再生する。
+- パスはこのファイルからの相対。`volume` は 0〜1（無ければ 1）で、設定画面の音量に掛ける。
+- `events` の名前:
+  - エンジンの出来事（`SoundEvent`）: `jump`、`land`、`attack`、`enemyHit`、`enemyDefeat`、`shoot`、`hurt`、`heal`、`pickup`、`break`、`press`、`save`、`door`、`warp`、`partySwitch`、`down`、`gameOver`。それぞれがいつ起きるかは ADR-0033 の表にある。
+  - アプリの画面（`UiSoundEvent`）: `menuMove`、`menuConfirm`、`menuCancel`。
+  - 書かない出来事は鳴らない。知らない名前と、`sfx` に無いキーはエラー。
+- BGM は部屋ごとに、Tiled のマップのプロパティ `bgm`（文字列、`bgm` のキー）で選ぶ（5.2）。`bgm` の無い部屋は無音で、ゲームオーバーの間も止まる。
+  - 曲は `loopEnd`（無ければ終わり）から `loopStart`（無ければ始まり）に戻って繰り返す。前奏を 1 回だけ鳴らすときは、前奏の長さを `loopStart` に書く。
+  - ループ点は描画層が `sound.context` を共有する自前の `AudioBufferSourceNode` で扱う（Phaser の `SoundConfig` にループ点が無いため）。
+- 形式は今は WAV。どの形式を何本置くかは M4-5 の実機検証で決める（`src` は配列のまま）。
+- 音のファイルにもすべて `credits.json` の項目が要る（11）。
+- サンプルパックの音は `scripts/sound` で合成する（仕様は `scripts/sound/sample.json`）。
 
 ### 4.10 `strings.<lang>.json`
 
@@ -597,7 +607,10 @@ interface AudioDef {
 
 規約外のレイヤ名は警告付きで無視する（`parallax-*` は将来の拡張用に予約）。
 
-マップ（部屋）のプロパティは `returnBlocked`（bool）だけを読む。`true` の部屋にいる間は、`returnsToSavePoint` のアイテムを使えない（ボスの部屋に付ける。M3-8、ADR-0030）。ほかのプロパティは警告付きで無視する。
+マップ（部屋）のプロパティは次の 2 つを読む。ほかのプロパティは警告付きで無視する。
+
+- `returnBlocked`（bool）: `true` の部屋にいる間は、`returnsToSavePoint` のアイテムを使えない（ボスの部屋に付ける。M3-8、ADR-0030）。
+- `bgm`（string）: 部屋の BGM。`audio.json` の `bgm` のキー（4.9、M4-3、ADR-0033）。
 
 ### 5.3 タイルクラス（タイルセットの `class` とプロパティ）
 

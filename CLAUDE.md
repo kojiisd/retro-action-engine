@@ -37,6 +37,7 @@ infra → aws-cdk-lib のみ（エンジンの全パッケージから独立）
 apps/gallery → scripts/site（ビルド設定のみ。エンジンには依存しない）
 scripts/site → なし（アプリはパッケージ名で呼ぶだけで import しない）
 scripts/font → なし（メニューのフォント画像を書き出す道具。どこからも import されない）
+scripts/sound → なし（パックの効果音と BGM を合成する道具。どこからも import されない）
 scripts/ogp → なし（一覧の OGP 画像を書き出す道具。どこからも import されない。satori と sharp はリポジトリの外に入れて実行時に読み込む）
 pack-cli → core, pack, solver（パックの検査、到達可能性の検査、JSON Schema の書き出し。どこからも import されない）
 ```
@@ -121,6 +122,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 | `pnpm pack:reach <dir>` | パックの到達可能性を検査する（`pack-cli reach`。`validate` の後に `solveWorld` を回し、パックの `data/analysis.json` の例外と突き合わせる。ADR-0031）。CI はサンプルパックで実行する（約 15 秒） |
 | `pnpm schema:emit` | `schemas/*.schema.json` を生成する（`pack-cli schema`）。pack のスキーマを変えたら実行してコミットする（`pack-cli` のテストが最新かを確かめる） |
 | `node scripts/ogp/src/build-ogp.ts --tools <dir>` | 一覧の OGP 画像（`apps/gallery/public/ogp.png`）を書き出す。`<dir>` には版を固定した satori と sharp を入れておく（手順は `build-ogp.ts` の先頭）。文言は `scripts/ogp/ogp.json`（公開情報なので変更は所有者の確認を取る。`apps/gallery/index.html` のメタタグと合わせる） |
+| `node scripts/sound/src/build-sound.ts --spec scripts/sound/sample.json --out packs/sample/audio --audio packs/sample/data/audio.json` | サンプルパックの効果音と BGM（WAV）と、`audio.json` のループ点を仕様から書き出す（ADR-0033）。仕様を変えたら実行してコミットする（`scripts/sound` のテストが一致を確かめる）。音は所有者が聴いて確かめる |
 | `pnpm golden:update` | golden の再生成（`apps/player` の `vitest run src/golden --update`）。更新の手順は上の「テスト」 |
 | `pnpm e2e` | Playwright（`apps/player`）。`VITE_E2E_HOOKS=1` で `dist-e2e/` にビルドし、`vite preview` で配信して Chromium で実行する。この環境では Chromium が入っているので、そのまま動く |
 
@@ -183,4 +185,5 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - M3-5b（ゲームオーバー）は実装済み（ADR-0028）: 所有者の判断で、HP の共有（`hp.scope: 'shared'`）とキャラクターごとの所持品（`inventory.scope: 'perCharacter'`）は作らない（読み込み時に拒否）。`onDeath` と `onAllDown` に `gameOver`（`switchToAlive` で生きているメンバーがいないときだけ `onAllDown` に従う）。ゲームオーバーは `World.gameOver`（hash に入る）で、立つと `step` は tick だけを進める（倒れた絵のまま、魂は描かない）。`UiState.gameOver` でアプリが窓を出す（`apps/player/src/game-over.ts`）: 「ゲームオーバー」の見出しと「つづきから」（セーブがあるとき、ロードの 4 枠へ）と「タイトルへ」（タイトルの無いパックは「はじめから」）。`ui.json` の無いパックはすぐに入口から始め直す。サンプルパックのルールは変えていない（ゲームオーバーにならない）。e2e は `rules.json` を差し替えて確かめる。メニューのフォントに字を足した（イ、タ、バ、ル）。
 - M3-7（タイトル画面）は実装済み（ADR-0023）: `ui.json` の `title`（名前、ロゴの絵、後ろに見せる場所）があるパックは、開くとタイトルが出る（無いパックはすぐ始まる）。項目は「はじめる」「せってい」で、操作と表示は `apps/player/src/title.ts`（純粋な関数）、配線は `boot.ts`。タイトルの間はゲームを止め、「はじめる」で `entry` から始める。core は変えていない。ページの題名はゲームの名前（本番以外はビルドの種類を添える）。e2e は `e2e/menus.ts` の `startGame` でタイトルを抜けてから始める。サンプルのロゴ（`atlases/title.png`、240×45）は所有者の Gemini の絵を縮めたもの。名前は「2D Retro Sample」（一覧のカードも同じ名前）。
 - M3-8（戻れるアイテム）は実装済み（ADR-0030）: アイテムの `returnsToSavePoint`（メニューの「もちもの」で選んで使い、最後に触れたセーブポイントへワープと同じ部屋の移動で戻る。減らない）。使えないのは、まだセーブポイントに触れていないとき、`returnBlocked` の部屋（Tiled のマップのプロパティ。ボスの部屋）、部屋の移動や倒れる演出の間。core の `itemCheck`（理由つき）と入力のコマンド `COMMAND_USE_ITEM`（引数は `items.json` の順番。`inputIntent` の前に見る）。着くのはセーブポイントの上なので、触れたときと同じく全快する。セーブポイントの `heals: false` で全快しない（所有者の判断、2026-12-16）。メニューの「もちもの」は決定で一覧に入り、使えないときは名前を暗くしてヘルプに理由を出す。サンプルパックは hub のセーブポイントの先の段差を越えたところに「リターンリング」。
+- M4-3（音）は実装済み（ADR-0033。所有者の判断、2026-12-21）: core は `StepOutput.sounds` / `FrameView.sounds` に出来事の名前（`SOUND_EVENTS` の 17 個。`sim/sounds.ts`）を出す。`step` が tick の前後の `World` と `TickFacts`（`combatStep` の戻り値、`hpStep` の倒れた）を比べて決め、`World` には書かない（ハッシュ、リプレイ、golden は変わらない）。パックは `audio.json`（`files.audio`。`sfx`、`bgm` とループ点、`events` は出来事とメニューの `UI_SOUND_EVENTS` → `sfx`）と部屋のプロパティ `bgm`。描画層の `AudioDirector`（解錠前の BGM を覚えて `UNLOCKED` 後に鳴らす）と `PhaserSound`（BGM は自前の `AudioBufferSourceNode`）。アプリはメニューの音（`menu-sound.ts`）と `settings:global` の `volume`（0〜10、既定 8 / 6 / 8。設定画面の「音」。文言は公開情報）。サンプルの音は `scripts/sound` で合成した WAV（`packs/sample/audio/`、仕様は `scripts/sound/sample.json`、CC0）。形式と iOS の実機の確かめは M4-5。
 - 素材（はしご、メニューなど）の進め方（所有者の要望、2026-11-23）: 所有者が Gemini で作り、Claude は指示文と下絵を用意して、届いた絵を決めた大きさに整える。

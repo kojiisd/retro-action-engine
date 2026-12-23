@@ -3,7 +3,13 @@ import type { ActionMap } from '@retro-action-engine/input';
 import { STANDARD_PAD } from '@retro-action-engine/input';
 import { addBinding, type Binding, bindingsOf, conflicts, removeBinding } from './bindings-edit';
 import { DEBUG_TEXT } from './debug';
-import type { DebugSettings, InterpolationMode, TouchPadMode } from './settings';
+import {
+  type DebugSettings,
+  type InterpolationMode,
+  type TouchPadMode,
+  VOLUME_LEVELS,
+  type VolumeSettings,
+} from './settings';
 import { keyLabel, padLabel, type UiStrings } from './ui-strings';
 
 /** What the panel needs from the app. The panel only draws and edits; the app applies. */
@@ -26,6 +32,11 @@ export interface SettingsPanelHost {
   setFeelProfile(id: string): void;
   interpolation(): InterpolationMode;
   setInterpolation(mode: InterpolationMode): void;
+  /** The volumes (ADR-0033); absent when the pack has no sound. */
+  readonly sound?: {
+    get(): VolumeSettings;
+    set(volume: VolumeSettings): void;
+  };
   /** Present only where the debug display is allowed (dev builds and PR previews). */
   readonly debug?: {
     get(): DebugSettings;
@@ -184,6 +195,36 @@ export function createSettingsPanel(host: SettingsPanelHost): SettingsPanel {
       (mode) => host.setInterpolation(mode),
     );
     panel.append(smoothing);
+
+    const sound = host.sound;
+    if (sound !== undefined) {
+      const section = el('section', 'settings-section settings-sound');
+      section.append(el('h3', undefined, s.soundTitle));
+      const rows: ReadonlyArray<readonly [keyof VolumeSettings, string]> = [
+        ['master', s.volumeMaster],
+        ['bgm', s.volumeBgm],
+        ['sfx', s.volumeSfx],
+      ];
+      for (const [field, text] of rows) {
+        const row = el('label', 'settings-volume');
+        const value = el('span', 'settings-volume-value', String(sound.get()[field]));
+        const input = el('input');
+        input.type = 'range';
+        input.min = '0';
+        input.max = String(VOLUME_LEVELS);
+        input.step = '1';
+        input.value = String(sound.get()[field]);
+        input.dataset.volume = field;
+        input.addEventListener('input', () => {
+          value.textContent = input.value;
+          sound.set({ ...sound.get(), [field]: Number(input.value) });
+        });
+        row.append(el('span', 'settings-volume-name', text), input, value);
+        section.append(row);
+      }
+      section.append(el('p', 'settings-note', s.soundNote));
+      panel.append(section);
+    }
 
     const controls = el('section', 'settings-section');
     controls.append(el('h3', undefined, s.bindingsTitle));

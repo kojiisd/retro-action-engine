@@ -28,6 +28,7 @@ import { type RenderSnapshot, renderSnapshot } from './output';
 import { activeCharacter, canSwitch, isAlive, partyStep } from './party';
 import { applyProgress } from './progress';
 import { moveProjectiles, projectileHits, projectileTimerStep } from './projectiles';
+import { noFacts, type SoundEvent, soundProbe, soundsAfter, type TickFacts } from './sounds';
 import { useItemStep } from './use-item';
 
 /** One party member in the HUD (ADR-0016). */
@@ -57,7 +58,7 @@ export interface UiItem {
   readonly count: number;
 }
 
-/** The part of `StepOutput` available as of M3-1. Audio comes later. */
+/** What `step` gives the app, the renderer and the audio each tick. */
 export interface StepOutput {
   readonly ui: UiState;
   readonly render: RenderSnapshot;
@@ -65,6 +66,8 @@ export interface StepOutput {
   readonly transition: TransitionView | null;
   /** What happened this tick that the screen tells the player about (ADR-0021). */
   readonly notices: readonly Notice[];
+  /** What a sound can be played for (ADR-0033), each at most once, in `SOUND_EVENTS` order. */
+  readonly sounds: readonly SoundEvent[];
 }
 
 const grids = new WeakMap<RoomData, CollisionGrid>();
@@ -145,6 +148,20 @@ export function setFeelProfile(world: World, runtime: PackRuntime, profileId: st
  * timers, output. During a room change only the change moves on (ADR-0018).
  */
 export function step(world: World, input: InputFrame, runtime: PackRuntime): StepOutput {
+  // The sounds (ADR-0033) compare the World before and after the tick; they never change it.
+  const before = soundProbe(world, runtime);
+  const facts = noFacts();
+  const out = runSystems(world, input, runtime, facts);
+  return { ...out, sounds: soundsAfter(before, world, runtime, out.notices, facts) };
+}
+
+/** The systems of one tick; `facts` gets what they did that the World does not keep. */
+function runSystems(
+  world: World,
+  input: InputFrame,
+  runtime: PackRuntime,
+  facts: TickFacts,
+): Omit<StepOutput, 'sounds'> {
   // A room change stops the simulation: only its phase moves on, and the input is dropped.
   if (world.transition.phase !== 'none') {
     const moved = transitionStep(world, runtime, roomGrid);
@@ -230,14 +247,16 @@ export function step(world: World, input: InputFrame, runtime: PackRuntime): Ste
   // interaction: gimmicks (ADR-0021), HP-draining tiles and a character whose HP reached 0
   // (ADR-0016); then the exits, unless the character was just put back (ADR-0018).
   gimmickStep(world, runtime, notices, intent.upPressed);
-  combatStep(world, runtime);
+  const combat = combatStep(world, runtime);
+  facts.hit = combat.hit;
+  facts.defeated = combat.defeated;
   // Projectiles (ADR-0026): the sword clears them, and one touching the body hits it.
   const shot = projectileHits(world, runtime);
   if (shot !== undefined && runtime.rules.combat !== undefined) {
     hurtBody(world, runtime.rules.combat, shot.damage, shot.fromX, shot.sameX);
   }
   pickupDrops(world, runtime, notices);
-  const placed = hpStep(world, runtime, roomGrid);
+  const placed = hpStep(world, runtime, roomGrid, facts);
   const entered = !placed && exitStep(world, runtime, roomGrid, intent);
 
   // events: event zones of the room (ADR-0021). Not in a room just left: the new room's zones
@@ -270,7 +289,7 @@ function output(
   runtime: PackRuntime,
   teleported: boolean,
   notices: readonly Notice[] = [],
-): StepOutput {
+): Omit<StepOutput, 'sounds'> {
   return {
     ui: {
       activeCharacterId: activeCharacter(world, runtime).id,

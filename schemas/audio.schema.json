@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "sfx": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "src"
+        ]
+      }
+    },
+    "bgm": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "loopStart": {
+            "type": "number",
+            "minimum": 0
+          },
+          "loopEnd": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "src"
+        ]
+      }
+    },
+    "events": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "jump",
+          "land",
+          "attack",
+          "enemyHit",
+          "enemyDefeat",
+          "shoot",
+          "hurt",
+          "heal",
+          "pickup",
+          "break",
+          "press",
+          "save",
+          "door",
+          "warp",
+          "partySwitch",
+          "down",
+          "gameOver",
+          "menuMove",
+          "menuConfirm",
+          "menuCancel"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "required": [
+    "sfx",
+    "bgm",
+    "events"
+  ]
+}

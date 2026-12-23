@@ -12,6 +12,7 @@
   "tileheight": 16,
   "nextlayerid": 5,
   "nextobjectid": 24,
+  "properties": [{ "name": "bgm", "type": "string", "value": "hub" }],
   "tilesets": [
     {
       "firstgid": 1,

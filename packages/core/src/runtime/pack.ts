@@ -419,6 +419,8 @@ export interface RoomData {
   readonly enemies?: readonly EnemyPlacement[];
   /** Items that return to a save point cannot be used in the room (a boss's, ADR-0030). */
   readonly returnBlocked?: boolean;
+  /** The music of the room (ADR-0033): an `audio.json` `bgm` key. Silent without it. */
+  readonly bgm?: string;
 }
 
 /** Images the renderer loads (`pack` resolves the paths). Core never reads them. */
@@ -478,6 +480,29 @@ export interface PackRuntime {
   readonly strings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** The menu's font and colors (ADR-0020). Without it there is no in-game menu. */
   readonly ui?: UiDef;
+  /** The sounds (ADR-0033). Filled by `pack` for the renderer; core does not use them. */
+  readonly audio?: AudioDef;
+}
+
+/** A sound file (ADR-0033): URLs of the same sound in the formats offered, in that order. */
+export interface SoundDef {
+  readonly src: readonly string[];
+  /** 0 to 1; 1 when absent. */
+  readonly volume?: number;
+}
+
+/** Music (ADR-0033): played over and over, from `loopEnd` back to `loopStart` (seconds). */
+export interface MusicDef extends SoundDef {
+  readonly loopStart?: number;
+  readonly loopEnd?: number;
+}
+
+/** `audio.json` as read (docs/pack-spec.md 4.9, ADR-0033). */
+export interface AudioDef {
+  readonly sfx: Readonly<Record<string, SoundDef>>;
+  readonly bgm: Readonly<Record<string, MusicDef>>;
+  /** The effect each engine event plays (`SoundEvent` and `UiSoundEvent` names). */
+  readonly events: Readonly<Record<string, string>>;
 }
 
 /** The menu's font (ADR-0020): fixed cells in one image, in reading order. */

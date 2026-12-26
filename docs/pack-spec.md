@@ -462,10 +462,11 @@ type GamepadInputId =
       "default": {
         "handedness": "right",
         "opacity": 0.5,
-        "dpad": { "cx": 0.13, "cy": 0.72, "radius": 0.22, "deadzoneRatio": 0.25, "floating": false },
+        "dpad": { "cx": 0.13, "cy": 0.72, "radius": 0.22, "deadzoneRatio": 0.25, "floating": true },
         "buttons": [
           { "action": "jump", "cx": 0.9, "cy": 0.76, "radius": 0.12 },
-          { "action": "switch", "cx": 0.76, "cy": 0.56, "radius": 0.09 }
+          { "action": "switch", "cx": 0.76, "cy": 0.56, "radius": 0.09 },
+          { "action": "menu", "cx": 0.9, "cy": 0.3, "radius": 0.07 }
         ]
       }
     }
@@ -475,6 +476,7 @@ type GamepadInputId =
 
 - `touch.layout` は `touch.layouts` にある名前でなければならない（読み込み時に検査する）。
 - パックで使わない action のボタンは置かない（例: 攻撃の無いパックに `attack` を置かない）。
+- `floating: true` のスティックは、レバー側の画面の半分のどこからでも出る（[input-and-feel.md](input-and-feel.md) 9.2）。スマホでメニューを開きやすくするには `menu` のボタンを置く。
 
 ### 4.8 `camera.json`
 

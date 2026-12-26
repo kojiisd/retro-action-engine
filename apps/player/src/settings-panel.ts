@@ -62,7 +62,13 @@ export interface SettingsPanel {
 const GEAR =
   'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.3 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5ZM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7Z';
 
-/** The gear button that opens the settings (HUD band, right end). No text, an icon. */
+/** Three bars: the gear's icon when it opens the game menu (ADR-0020). */
+const MENU_BARS = 'M4 5h18v2.6H4ZM4 10.7h18v2.6H4ZM4 16.4h18V19H4Z';
+
+/**
+ * The gear button that opens the settings (HUD band, right end). No text, an icon: a gear, or
+ * three bars when it opens the game menu.
+ */
 export function createGearButton(
   doc: Document,
   s: UiStrings,
@@ -80,7 +86,7 @@ export function createGearButton(
   svg.setAttribute('viewBox', '0 0 26 24');
   svg.setAttribute('aria-hidden', 'true');
   const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', GEAR);
+  path.setAttribute('d', opensMenu ? MENU_BARS : GEAR);
   path.setAttribute('fill', 'currentColor');
   path.setAttribute('fill-rule', 'evenodd');
   svg.append(path);

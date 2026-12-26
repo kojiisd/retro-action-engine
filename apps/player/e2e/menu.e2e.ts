@@ -204,22 +204,40 @@ test.describe('touch', () => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await page.waitForTimeout(120);
     };
+    /** A slide from the stick's center by (dx, dy) px: the stick floats (the sample pack). */
+    const slide = async (dx: number, dy: number) => {
+      const b = await page.locator('.touch-dpad').boundingBox();
+      if (b === null) throw new Error('the stick is not shown');
+      const p = { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 };
+      const send = (type: 'touchStart' | 'touchMove', x: number, y: number) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ ...p, x, y }] });
+      await send('touchStart', p.x, p.y);
+      await page.waitForTimeout(60);
+      await send('touchMove', p.x + dx, p.y + dy);
+      await page.waitForTimeout(120);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(120);
+    };
     const middle = (b: { x: number; y: number; width: number; height: number }) => ({
       x: b.x + b.width / 2,
       y: b.y + b.height / 2,
     });
     await page.getByRole('button', { name: 'メニューを開く' }).tap();
     await expect.poll(() => menu(page)).not.toBeNull();
-    // The lower part of the d-pad is down.
-    await touch('.touch-dpad', (b) => ({ x: b.x + b.width / 2, y: b.y + b.height * 0.85 }));
+    await slide(0, 40);
     await expect.poll(async () => (await menu(page))?.top).toBe(1);
-    await touch('.touch-dpad', (b) => ({ x: b.x + b.width / 2, y: b.y + b.height * 0.15 }));
+    await slide(0, -40);
     await expect.poll(async () => (await menu(page))?.top).toBe(0);
     await touch('.touch-button[data-action="jump"]', middle);
     await expect.poll(async () => (await menu(page))?.level).toBe('party');
     await touch('.touch-button[data-action="attack"]', middle);
     await expect.poll(async () => (await menu(page))?.level).toBe('top');
     await page.getByRole('button', { name: 'メニューを開く' }).tap();
+    await expect.poll(() => menu(page)).toBeNull();
+    // The pad's menu button opens and closes it too.
+    await touch('.touch-button[data-action="menu"]', middle);
+    await expect.poll(() => menu(page)).not.toBeNull();
+    await touch('.touch-button[data-action="menu"]', middle);
     await expect.poll(() => menu(page)).toBeNull();
     expect(errors).toEqual([]);
   });

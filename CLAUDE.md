@@ -91,7 +91,7 @@ pack-cli → core, pack, solver（パックの検査、到達可能性の検査�
 
 - Phaser: `node_modules/phaser/types/phaser.d.ts`、`node_modules/phaser/skills/*/SKILL.md`（Phaser Studio 製のガイド）、`node_modules/phaser/changelog/v4/4.0/MIGRATION-GUIDE.md`。Phaser 3 の記憶で書かない（Pipeline、FX、BitmapMask、Geom.Point は v4 に無い）。
 - AWS CDK: `node_modules/aws-cdk-lib` の `.d.ts`。
-- Vite / Vitest / vite-plugin-pwa: 各パッケージの `README` と型定義。
+- Vite / Vitest: 各パッケージの `README` と型定義。Service Worker の API は MDN と仕様（vite-plugin-pwa は使わない。ADR-0010 の改訂）。
 - 確認した事実は PR 本文かコメントに「どのファイルで確認したか」を一言添える。
 
 ## 作業の進め方
@@ -187,4 +187,5 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - M3-7（タイトル画面）は実装済み（ADR-0023）: `ui.json` の `title`（名前、ロゴの絵、後ろに見せる場所）があるパックは、開くとタイトルが出る（無いパックはすぐ始まる）。項目は「はじめる」「せってい」で、操作と表示は `apps/player/src/title.ts`（純粋な関数）、配線は `boot.ts`。タイトルの間はゲームを止め、「はじめる」で `entry` から始める。core は変えていない。ページの題名はゲームの名前（本番以外はビルドの種類を添える）。e2e は `e2e/menus.ts` の `startGame` でタイトルを抜けてから始める。サンプルのロゴ（`atlases/title.png`、240×45）は所有者の Gemini の絵を縮めたもの。名前は「2D Retro Sample」（一覧のカードも同じ名前）。
 - M3-8（戻れるアイテム）は実装済み（ADR-0030）: アイテムの `returnsToSavePoint`（メニューの「もちもの」で選んで使い、最後に触れたセーブポイントへワープと同じ部屋の移動で戻る。減らない）。使えないのは、まだセーブポイントに触れていないとき、`returnBlocked` の部屋（Tiled のマップのプロパティ。ボスの部屋）、部屋の移動や倒れる演出の間。core の `itemCheck`（理由つき）と入力のコマンド `COMMAND_USE_ITEM`（引数は `items.json` の順番。`inputIntent` の前に見る）。着くのはセーブポイントの上なので、触れたときと同じく全快する。セーブポイントの `heals: false` で全快しない（所有者の判断、2026-12-16）。メニューの「もちもの」は決定で一覧に入り、使えないときは名前を暗くしてヘルプに理由を出す。サンプルパックは hub のセーブポイントの先の段差を越えたところに「リターンリング」。
 - M4-3（音）は実装済み（ADR-0033。所有者の判断、2026-12-21）: core は `StepOutput.sounds` / `FrameView.sounds` に出来事の名前（`SOUND_EVENTS` の 17 個。`sim/sounds.ts`）を出す。`step` が tick の前後の `World` と `TickFacts`（`combatStep` の戻り値、`hpStep` の倒れた）を比べて決め、`World` には書かない（ハッシュ、リプレイ、golden は変わらない）。パックは `audio.json`（`files.audio`。`sfx`、`bgm` とループ点、`events` は出来事とメニューの `UI_SOUND_EVENTS` → `sfx`）と部屋のプロパティ `bgm`。描画層の `AudioDirector`（解錠前の BGM を覚えて `UNLOCKED` 後に鳴らす）と `PhaserSound`（BGM は自前の `AudioBufferSourceNode`）。アプリはメニューの音（`menu-sound.ts`）と `settings:global` の `volume`（0〜10、既定 8 / 6 / 8。設定画面の「音」。文言は公開情報）。サンプルの音は `scripts/sound` で合成した WAV（`packs/sample/audio/`、仕様は `scripts/sound/sample.json`、CC0）。形式と iOS の実機の確かめは M4-5。
+- M4-4（PWA）は実装済み（ADR-0010 の改訂履歴。所有者の判断、2026-12-29）: Service Worker は依存を足さない自前の小さなもの（`apps/player/tools/pwa.ts` が `sw.js` の中身を作り、`vite.config.ts` の `pwa()` がビルドの全ファイルの一覧と SHA-256 を埋めて書き出す）。スコープは各ゲームの `play/<slug>/`、初めて開いたときにビルドの全部を precache し、オフラインで遊べる。新しい版は待たせ、タイトル画面と設定画面だけに「新しい版があります。」「更新する」を出す（`src/pwa.ts` の `watchUpdates`、`update-notice.ts`。文言は公開情報）。ホーム画面の名前と色とアイコンは `pack.json` の `app`（サンプルのアイコンは主人公のドット絵から）。e2e は `/pr-1/play/2dsample/` のビルド（ポート 4175）で確かめ、ほかの e2e は Service Worker を止める（`serviceWorkers: 'block'`）。
 - 素材（はしご、メニューなど）の進め方（所有者の要望、2026-11-23）: 所有者が Gemini で作り、Claude は指示文と下絵を用意して、届いた絵を決めた大きさに整える。

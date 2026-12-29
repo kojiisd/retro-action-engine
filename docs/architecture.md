@@ -400,7 +400,7 @@ Phaser 4 の変更点（Pipeline→RenderNode、FX→Filters、`roundPixels` 既
 ## 8. 入力層とアプリ層
 
 - `input` は DOM と Gamepad API を扱い、`InputFrame` を tick 直前に生成する。詳細は [input-and-feel.md](input-and-feel.md)。
-- `apps/player` は配線のみを持つ: パックの選択（ビルド時の `PACK_DIR`）、設定 UI（DOM）、PWA 登録、`window.__engine`（`runReplay(file)` と `hash()` を公開するテストフック）。
+- `apps/player` は配線のみを持つ: パックの選択（ビルド時の `PACK_DIR`）、設定 UI（DOM）、PWA（ビルドが書き出す自前の Service Worker `sw.js` と `manifest.json`、`tools/pwa.ts`。ページ側の登録と新しい版の知らせは `src/pwa.ts`。ADR-0010 の改訂履歴）、`window.__engine`（`runReplay(file)` と `hash()` を公開するテストフック）。
 - メニューやキーコンフィグも Action 語彙（`confirm` / `cancel` / `menu`）で操作し、Phaser の Input には依存しない。
 
 ## 9. ディレクトリ構成（計画）

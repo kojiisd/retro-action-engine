@@ -45,6 +45,9 @@ export interface UiStrings {
   readonly volumeBgm: string;
   readonly volumeSfx: string;
   readonly soundNote: string;
+  /** A new version has been fetched (ADR-0010, revision M4-4): on the title and the settings. */
+  readonly updateReady: string;
+  readonly updateApply: string;
   readonly buildInfo: string;
   readonly otherPad: string;
   /** The controls line under the game screen (PC). Public text: the owner confirms changes. */
@@ -106,6 +109,8 @@ const JA: UiStrings = {
   volumeBgm: 'BGM',
   volumeSfx: '効果音',
   soundNote: '0 で消えます。音は画面に触れるかキーを押すと鳴り始めます。',
+  updateReady: '新しい版があります。',
+  updateApply: '更新する',
   buildInfo: 'ビルド情報',
   otherPad: 'ほかのパッド',
   help: {
@@ -192,6 +197,8 @@ const EN: UiStrings = {
   volumeBgm: 'Music',
   volumeSfx: 'Effects',
   soundNote: '0 turns it off. Sound starts after you touch the screen or press a key.',
+  updateReady: 'A new version is available.',
+  updateApply: 'Update',
   buildInfo: 'Build',
   otherPad: 'other pad',
   help: {

@@ -39,6 +39,7 @@ import {
 } from './menu';
 import { menuSound } from './menu-sound';
 import { menuStrings } from './menu-strings';
+import type { UpdateSource } from './pwa';
 import {
   makeSave,
   readSlot,
@@ -73,6 +74,7 @@ import { NO_TOAST, type ToastState, toastsAfter, toastView } from './toast';
 import { createTouchLayoutEditor, type TouchLayoutEditor } from './touch-layout-editor';
 import { touchPadVisible } from './touch-visibility';
 import type { UiStrings } from './ui-strings';
+import { createUpdateNotice } from './update-notice';
 
 /** Seed of `World.rng` for a new game. Nothing in M1-5 draws from it yet. */
 const NEW_GAME_SEED = 1;
@@ -126,6 +128,11 @@ export interface BootOptions {
     readonly buildInfo: string;
     readonly warn: (message: string) => void;
   };
+  /**
+   * A new version of the game (ADR-0010, revision M4-4), offered on the title screen and over the
+   * settings, never during play. Absent where there is no service worker (the dev server).
+   */
+  readonly update?: UpdateSource;
   /** The debug display (dev builds and PR previews only; ADR-0008, revision M2-3). */
   readonly debug?: {
     /** The page clock in ms (`performance.now`), for the latency display. */
@@ -642,6 +649,17 @@ export async function bootGame(options: BootOptions): Promise<Game> {
   };
   updateHelp();
   options.settings.container.append(gear, panel.element, help);
+  // A new version waits: offered where a reload loses nothing (ADR-0010, revision M4-4).
+  let updateReady = false;
+  const update = options.update;
+  const notice =
+    update === undefined
+      ? undefined
+      : createUpdateNotice(options.touch.document, options.settings.strings, () => update.apply());
+  if (notice !== undefined) options.settings.container.append(notice.element);
+  update?.onReady(() => {
+    updateReady = true;
+  });
 
   // ---- the pad layout editor, opened from the settings; the game stays stopped ----
   const backToSettings = () => {
@@ -782,6 +800,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       );
       meter?.ticked(view.ticks);
       updatePad(view.ui.canSwitch);
+      notice?.setVisible(updateReady && (title !== null || panel.open) && editor?.open !== true);
       return view;
     },
     interpolation: () =>

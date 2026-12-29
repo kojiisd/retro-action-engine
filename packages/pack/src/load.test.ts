@@ -2193,3 +2193,49 @@ describe('loadPack: sounds (ADR-0033)', () => {
     ]);
   });
 });
+
+describe('loadPack: the installed game (ADR-0010, revision M4-4)', () => {
+  const APP = {
+    name: 'Test Game',
+    shortName: 'Test',
+    themeColor: '#102030',
+    backgroundColor: '#000000',
+    icons: { '192': 'icons/192.png', '512': 'icons/512.png', apple: 'icons/apple.png' },
+  };
+  const withApp = (app: unknown, credited: readonly string[]): Files => {
+    const files = packFiles();
+    edit(files, 'pack.json', (m) => {
+      m.app = app;
+    });
+    edit(files, 'credits.json', (c) => {
+      for (const path of credited) {
+        c.assets.push({ path, author: 'test', license: 'CC0-1.0', source: 'x' });
+      }
+    });
+    return files;
+  };
+
+  it('accepts a name, colors and credited icons', async () => {
+    const files = withApp(APP, ['icons/192.png', 'icons/512.png', 'icons/apple.png']);
+    const { warnings } = await loadPack(memoryFetch(files), BASE);
+    expect(warnings).toEqual([]);
+  });
+
+  it('wants every icon credited, inside the pack, and colors as #rrggbb', async () => {
+    const files = withApp(
+      { ...APP, themeColor: 'navy', icons: { ...APP.icons, apple: '../apple.png' } },
+      ['icons/192.png'],
+    );
+    expect(await issuesOf(files)).toEqual(
+      expect.arrayContaining(['pack.json#/app/themeColor: use a color like "#000000"']),
+    );
+    const outside = withApp({ ...APP, icons: { ...APP.icons, apple: '../apple.png' } }, [
+      'icons/192.png',
+    ]);
+    const issues = await issuesOf(outside);
+    expect(issues.some((i) => i.startsWith('pack.json#/app/icons/apple:'))).toBe(true);
+    expect(issues).toContain(
+      'credits.json#/assets: no entry for "icons/512.png", which the pack uses',
+    );
+  });
+});

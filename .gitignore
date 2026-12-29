@@ -11,5 +11,6 @@ infra/config/deploy.json
 test-results/
 dist-e2e/
 dist-e2e-pack/
+dist-e2e-pwa/
 apps/player/e2e-pack/
 playwright-report/

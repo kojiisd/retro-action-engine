@@ -1,7 +1,18 @@
-import { readFileSync, statSync } from 'node:fs';
-import { sep } from 'node:path';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, posix, relative, sep } from 'node:path';
 import { defineConfig, type Plugin, runnerImport } from 'vite';
 import { checkPack, packFiles, resolvePackDir, servedFile, typeOf } from './tools/pack-dir';
+import {
+  type AppDef,
+  appHeadTags,
+  ICON_SIZES,
+  MANIFEST_FILE,
+  pngSize,
+  precacheList,
+  SERVICE_WORKER_FILE,
+  serviceWorkerSource,
+  webManifest,
+} from './tools/pwa';
 
 // The deploy workflows build PR previews under /pr-<n>/ and production under /.
 const base = process.env.VITE_BASE ?? '/';
@@ -83,9 +94,81 @@ function packAssets(): Plugin {
   };
 }
 
+/** pack.json's `app` (checked by `packCheck` first), with its icon paths tidied. */
+function packApp(): { app: AppDef | undefined; orientation: 'landscape' | 'portrait' | 'any' } {
+  const json = JSON.parse(readFileSync(`${pack.dir}pack.json`, 'utf8')) as {
+    app?: AppDef;
+    display: { orientation: 'landscape' | 'portrait' | 'any' };
+  };
+  const app = json.app;
+  const tidy = (p: string) => posix.normalize(p).replace(/^\.\//, '');
+  return {
+    orientation: json.display.orientation,
+    app:
+      app === undefined
+        ? undefined
+        : {
+            ...app,
+            icons: {
+              '192': tidy(app.icons['192']),
+              '512': tidy(app.icons['512']),
+              apple: tidy(app.icons.apple),
+            },
+          },
+  };
+}
+
+/**
+ * The installed game and its offline copy (ADR-0010, revision M4-4): the web app manifest and
+ * its tags for a pack with `app`, and for every build a service worker that keeps all of it.
+ * Builds only: the dev server registers no service worker.
+ */
+function pwa(): Plugin {
+  return {
+    name: 'retro-action-engine:pwa',
+    apply: 'build',
+    enforce: 'post',
+    transformIndexHtml() {
+      const { app } = packApp();
+      if (app === undefined) return [];
+      return appHeadTags(app, base, pack.path).map((t) => ({ ...t, injectTo: 'head' as const }));
+    },
+    generateBundle() {
+      const { app, orientation } = packApp();
+      if (app === undefined) return;
+      for (const [key, size] of Object.entries(ICON_SIZES)) {
+        const path = app.icons[key as keyof AppDef['icons']];
+        const got = pngSize(readFileSync(`${pack.dir}${path.split('/').join(sep)}`));
+        if (got === undefined || got.width !== size || got.height !== size) {
+          this.error(`pack.json app.icons.${key} (${path}) must be a ${size}x${size} PNG`);
+        }
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: MANIFEST_FILE,
+        source: webManifest(app, { packPath: pack.path, orientation }),
+      });
+    },
+    // Last, from the files on disk: everything the build wrote, the copied pack included.
+    writeBundle(options) {
+      const dir = options.dir;
+      if (dir === undefined) return;
+      const walk = (d: string): string[] =>
+        readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
+        );
+      const files = walk(dir).map((file) => ({
+        path: relative(dir, file).split(sep).join('/'),
+        bytes: readFileSync(file),
+      }));
+      writeFileSync(join(dir, SERVICE_WORKER_FILE), serviceWorkerSource(precacheList(files)));
+    },
+  };
+}
+
 export default defineConfig({
   base,
-  plugins: [packCheck(), packAssets()],
+  plugins: [packCheck(), packAssets(), pwa()],
   // Where the app finds the pack (src/index.ts).
   define: { 'import.meta.env.VITE_PACK_PATH': JSON.stringify(pack.path) },
   build: {

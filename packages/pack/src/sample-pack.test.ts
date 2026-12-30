@@ -11,10 +11,12 @@ import {
   type Notice,
   type PackRuntime,
   roomMap,
+  SOUND_EVENTS,
   type StepOutput,
   savePointSpawnId,
   script,
   step,
+  UI_SOUND_EVENTS,
   useItemCommand,
   type World,
 } from '@retro-action-engine/core';
@@ -357,17 +359,18 @@ describe('packs/sample', () => {
 
   it('holds data only: no code files (issue #3)', () => {
     const files = filesUnder(PACK_DIR).map((file) => relative(PACK_DIR, file));
-    const allowed = /\.(json|tmj|png)$/;
+    // Sounds are WAV until M4-5 settles the formats (ADR-0033).
+    const allowed = /\.(json|tmj|png|wav)$/;
     expect(files.filter((file) => !allowed.test(file))).toEqual([]);
   });
 
-  it('lists a credit for every image', () => {
+  it('lists a credit for every image and sound', () => {
     const credits = JSON.parse(readFileSync(join(PACK_DIR, 'credits.json'), 'utf8')) as {
       assets: Array<{ path: string; license: string }>;
     };
     const images = filesUnder(PACK_DIR)
       .map((file) => relative(PACK_DIR, file).split('\\').join('/'))
-      .filter((file) => file.endsWith('.png'))
+      .filter((file) => file.endsWith('.png') || file.endsWith('.wav'))
       .sort();
     expect(credits.assets.map((a) => a.path).sort()).toEqual(images);
     // The pack's own images are CC0; the menu font is the M+ bitmap font (ADR-0020).
@@ -375,6 +378,16 @@ describe('packs/sample', () => {
     expect(licenses.get('ui/font.png')).toBe('M+ FONT LICENSE');
     licenses.delete('ui/font.png');
     expect(new Set(licenses.values())).toEqual(new Set(['CC0-1.0']));
+  });
+
+  it('has a sound for every engine and menu event, and music in every room (ADR-0033)', () => {
+    const audio = runtime.audio;
+    expect(Object.keys(audio?.events ?? {}).sort()).toEqual(
+      [...SOUND_EVENTS, ...UI_SOUND_EVENTS].sort(),
+    );
+    for (const room of Object.values(runtime.rooms)) {
+      expect(audio?.bgm[room.bgm ?? '']?.loopStart).toBeGreaterThan(0);
+    }
   });
 
   it('lets everyone into the water, and drains the swimmer slower (ADR-0016)', () => {

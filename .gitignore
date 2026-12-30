@@ -7,4 +7,6 @@ coverage/
 *.log
 test-results/
 dist-e2e/
+dist-e2e-pack/
+apps/player/e2e-pack/
 playwright-report/

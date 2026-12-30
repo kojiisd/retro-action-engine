@@ -274,6 +274,10 @@ importers:
 
   scripts/font: {}
 
+
+
+  scripts/sound: {}
+
 packages:
 
   '@biomejs/biome@2.5.15':

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   analysisSchema,
   atlasSchema,
+  audioSchema,
   cameraSchema,
   charactersSchema,
   creditsSchema,
@@ -33,6 +34,7 @@ const FILE_SCHEMAS = {
   gimmicks: gimmicksSchema,
   enemies: enemiesSchema,
   events: eventsSchema,
+  audio: audioSchema,
   strings: stringsSchema,
   ui: uiSchema,
   atlas: atlasSchema,

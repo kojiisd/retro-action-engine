@@ -1,0 +1,106 @@
+{
+  "sfx": {
+    "jump": {
+      "src": ["../audio/sfx/jump.wav"],
+      "volume": 0.6
+    },
+    "land": {
+      "src": ["../audio/sfx/land.wav"],
+      "volume": 0.35
+    },
+    "attack": {
+      "src": ["../audio/sfx/attack.wav"],
+      "volume": 0.5
+    },
+    "enemy-hit": {
+      "src": ["../audio/sfx/enemy-hit.wav"]
+    },
+    "enemy-defeat": {
+      "src": ["../audio/sfx/enemy-defeat.wav"]
+    },
+    "shoot": {
+      "src": ["../audio/sfx/shoot.wav"],
+      "volume": 0.6
+    },
+    "hurt": {
+      "src": ["../audio/sfx/hurt.wav"]
+    },
+    "heal": {
+      "src": ["../audio/sfx/heal.wav"]
+    },
+    "pickup": {
+      "src": ["../audio/sfx/pickup.wav"]
+    },
+    "break": {
+      "src": ["../audio/sfx/break.wav"]
+    },
+    "press": {
+      "src": ["../audio/sfx/press.wav"],
+      "volume": 0.7
+    },
+    "save": {
+      "src": ["../audio/sfx/save.wav"]
+    },
+    "door": {
+      "src": ["../audio/sfx/door.wav"]
+    },
+    "warp": {
+      "src": ["../audio/sfx/warp.wav"]
+    },
+    "party-switch": {
+      "src": ["../audio/sfx/party-switch.wav"]
+    },
+    "down": {
+      "src": ["../audio/sfx/down.wav"]
+    },
+    "game-over": {
+      "src": ["../audio/sfx/game-over.wav"]
+    },
+    "menu-move": {
+      "src": ["../audio/sfx/menu-move.wav"],
+      "volume": 0.5
+    },
+    "menu-confirm": {
+      "src": ["../audio/sfx/menu-confirm.wav"]
+    },
+    "menu-cancel": {
+      "src": ["../audio/sfx/menu-cancel.wav"]
+    }
+  },
+  "bgm": {
+    "hub": {
+      "src": ["../audio/bgm/hub.wav"],
+      "volume": 0.7,
+      "loopStart": 1.714,
+      "loopEnd": 15.428
+    },
+    "cellar": {
+      "src": ["../audio/bgm/cellar.wav"],
+      "volume": 0.7,
+      "loopStart": 1.8,
+      "loopEnd": 16.2
+    }
+  },
+  "events": {
+    "jump": "jump",
+    "land": "land",
+    "attack": "attack",
+    "enemyHit": "enemy-hit",
+    "enemyDefeat": "enemy-defeat",
+    "shoot": "shoot",
+    "hurt": "hurt",
+    "heal": "heal",
+    "pickup": "pickup",
+    "break": "break",
+    "press": "press",
+    "save": "save",
+    "door": "door",
+    "warp": "warp",
+    "partySwitch": "party-switch",
+    "down": "down",
+    "gameOver": "game-over",
+    "menuMove": "menu-move",
+    "menuConfirm": "menu-confirm",
+    "menuCancel": "menu-cancel"
+  }
+}

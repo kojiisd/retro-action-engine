@@ -1,7 +1,14 @@
 import { type ActionId, actionBit } from '@retro-action-engine/core';
 import type { FocusTargets, PhysicalSource } from './input-buffer';
 import type { SourceSink } from './keyboard';
-import { buttonAt, dpadSector, inTouchArea, type PlacedLayout, sectorMask } from './touch-geometry';
+import {
+  buttonAt,
+  dpadSector,
+  inFloatingZone,
+  inTouchArea,
+  type PlacedLayout,
+  sectorMask,
+} from './touch-geometry';
 
 type Finger =
   /** Started on the d-pad: stays a d-pad finger wherever it slides. */
@@ -95,8 +102,13 @@ export class TouchPadDevice implements PhysicalSource {
   pointerDown(id: number, x: number, y: number): void {
     const layout = this.layout;
     if (layout === undefined || this.fingers.has(id)) return;
-    const onDpad = inTouchArea(layout.dpad, x, y);
-    if (onDpad && !this.hasDpadFinger()) {
+    // A fixed d-pad takes the fingers on it before the buttons; a floating one starts anywhere
+    // on its half of the pad that is not a button, centered where the finger lands (9.2).
+    const startsDpad = layout.dpad.floating
+      ? buttonAt(layout.buttons, x, y, (action) => this.isActionEnabled(action)) === undefined &&
+        inFloatingZone(layout, x, y)
+      : inTouchArea(layout.dpad, x, y);
+    if (startsDpad && !this.hasDpadFinger()) {
       if (layout.dpad.floating) this.floatingCenter = { x, y };
       this.fingers.set(id, { kind: 'dpad', sector: undefined, dx: 0, dy: 0 });
     } else {
@@ -144,6 +156,18 @@ export class TouchPadDevice implements PhysicalSource {
     const finger = this.fingers.get(id);
     if (layout === undefined || finger === undefined) return;
     if (finger.kind === 'dpad') {
+      const floating = this.floatingCenter;
+      if (floating !== undefined) {
+        // A floating d-pad follows a finger that goes past its ring: the center is pulled
+        // along so the finger stays on the ring (9.2).
+        const fx = x - floating.x;
+        const fy = y - floating.y;
+        const distance = Math.hypot(fx, fy);
+        if (distance > layout.dpad.r) {
+          const pull = (distance - layout.dpad.r) / distance;
+          this.floatingCenter = { x: floating.x + fx * pull, y: floating.y + fy * pull };
+        }
+      }
       const center = this.dpadCenter() ?? layout.dpad;
       finger.dx = x - center.x;
       finger.dy = y - center.y;

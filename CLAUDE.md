@@ -34,6 +34,7 @@ renderer-phaser → core, pack, phaser
 apps/player → core, pack, input, renderer-phaser（packs/sample は静的コピーと fixture）
 solver → core（解析ツール。どのパッケージからも import されない。テストファイルだけ pack も）
 scripts/font → なし（メニューのフォント画像を書き出す道具。どこからも import されない）
+scripts/sound → なし（パックの効果音と BGM を合成する道具。どこからも import されない）
 pack-cli → core, pack, solver（パックの検査、到達可能性の検査、JSON Schema の書き出し。どこからも import されない）
 ```
 
@@ -110,21 +111,23 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 | `pnpm test` | Vitest。root の `vitest.config.ts` の `projects` で全パッケージを実行 |
 | `pnpm depcruise` | 依存方向の検査（`.dependency-cruiser.cjs`） |
 | `pnpm build` | 各パッケージの `build` スクリプト（`apps/player` の `vite build`、`pack-cli` の Vite の SSR ビルド） |
+| `pnpm dev` / `pnpm game:build` | ゲーム（`apps/player`）の開発サーバー / ビルド。`PACK_DIR=<dir>` でパックを選ぶ（絶対パスかリポジトリの直下からの相対パス。既定は `packs/sample`）。ビルドの前にパックを検査する。手順は `docs/self-hosting.md`（ADR-0032） |
 | `pnpm pack:validate <dir>` | パックのディレクトリを検査する（`pack-cli validate`。ビルドしてから実行） |
 | `pnpm pack:reach <dir>` | パックの到達可能性を検査する（`pack-cli reach`。`validate` の後に `solveWorld` を回し、パックの `data/analysis.json` の例外と突き合わせる。ADR-0031）。CI はサンプルパックで実行する（約 15 秒） |
 | `pnpm schema:emit` | `schemas/*.schema.json` を生成する（`pack-cli schema`）。pack のスキーマを変えたら実行してコミットする（`pack-cli` のテストが最新かを確かめる） |
+| `node scripts/sound/src/build-sound.ts --spec scripts/sound/sample.json --out packs/sample/audio --audio packs/sample/data/audio.json` | サンプルパックの効果音と BGM（WAV）と、`audio.json` のループ点を仕様から書き出す（ADR-0033）。仕様を変えたら実行してコミットする（`scripts/sound` のテストが一致を確かめる）。音は所有者が聴いて確かめる |
 | `pnpm golden:update` | golden の再生成（`apps/player` の `vitest run src/golden --update`）。更新の手順は上の「テスト」 |
 | `pnpm e2e` | Playwright（`apps/player`）。`VITE_E2E_HOOKS=1` で `dist-e2e/` にビルドし、`vite preview` で配信して Chromium で実行する。この環境では Chromium が入っているので、そのまま動く |
 
 - ワークスペースのパッケージは `package.json` の `exports` で TypeScript のソース（`src/index.ts`）を直接公開する。パッケージ間の import にビルドは要らない。
 - テストは各パッケージの `src/**/*.test.ts`。パッケージ用の tsconfig からは除外し、`tsconfig.test.json` がまとめて検査する。
 - `tsc --noEmit -b` は参照先プロジェクトが emit を無効にできないため使えない。`tsc -b` を使う。
-- このリポジトリが配信するのはサンプルゲーム（`apps/player`）だけ。`main` へのマージで本番の `play/2dsample/` に、PR は `/pr-<番号>/` に上げる（`deploy.yml`、`preview.yml`、`.github/scripts/sync-game.sh`）。それぞれのロールは自分の場所にしか書けない。サイトの一覧、ほかのゲーム、配信基盤（CloudFront、S3、IAM ロール）は所有者の別リポジトリが管理する（ADR-0033）。ロールや公開する URL を変えたいときは所有者に相談する。
+- このリポジトリが配信するのはサンプルゲーム（`apps/player`）だけ。`main` へのマージで本番の `play/2dsample/` に、PR は `/pr-<番号>/` に上げる（`deploy.yml`、`preview.yml`、`.github/scripts/sync-game.sh`）。それぞれのロールは自分の場所にしか書けない。サイトの一覧、ほかのゲーム、配信基盤（CloudFront、S3、IAM ロール）は所有者の別リポジトリが管理する（ADR-0034）。ロールや公開する URL を変えたいときは所有者に相談する。
 - 依存方向のルールを変えるときは `docs/architecture.md` の表と `.dependency-cruiser.cjs` の `LAYERS` を同じ PR で直す。パッケージを追加するときも同様。
 
 ## 現在の状態
 
-- M1-1（配信とプレビュー）は完了。配信基盤は ADR-0033 で所有者の別リポジトリに移した。
+- M1-1（配信とプレビュー）は完了。配信基盤は ADR-0034 で所有者の別リポジトリに移した。
   - 本番は `https://arcade.kojiisd.jp/`。このリポジトリのゲームは `/play/2dsample/`（`apps/player`。サンプルパックのゲーム）。トップの一覧と、ほかのゲーム（Pocket Crown など）は別リポジトリが配信する。
   - PR を作ると `/pr-<番号>/` にゲームだけのプレビューが出て、PR に URL がコメントされる。close で消え、reopen で戻る。`main` へのマージで本番に配信される。
   - `main` はルールセットで保護されている（PR 必須、`ci` 必須、force push と削除を禁止）。
@@ -140,6 +143,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - A-3c1（部屋をまたぐ「不可能」の証明）も実装済み（ADR-0029 の「部屋をまたぐ「不可能」の証明」）: `WorldProofs`（`packages/solver/src/world-proofs.ts`）。全部のタグ（メンバーとすべてのアイテムの `grants`）、開いた `breakable` と `gate`（その上にも立てる）、要件を無視した出口で広げた見積もりから、入り口（開始、出口の行き先、セーブポイント、セーブの戻る場所）を不動点で集め、`noEntry`、`enclosed`、`tooHigh`（はしごと離れるジャンプの上限 `measureHopBound` を含む）を `rooms[].footholds` の `blocker` に付ける。敵、媒体、`edge` から入る部屋では高さの証明を出さない（所有者の判断。`rooms[].proofs` の `heightOff`）。サンプルパックでは高さの証明が出ず、届かない床 4 つに証明は付かない（4 つは飾りとして残す。所有者の判断、2026-12-15）。
 - A-3c2（詰みの検出）も実装済み（ADR-0029 の「詰みの検出（A-3c2）」。所有者の判断、2026-12-19）: 詰みは「ゲームの開始の部屋に戻れない段」（詰み自体は許容）。段を出る着地を段から段への辺として残し、戻れるアイテム（ADR-0030）は段ごとに 1 回、段の最初の着地で実際に使う（マクロの `useItem`。入力列の 1 tick はボタンの 16 bit の上にコマンドを載せた数で、リプレイでは `InputFrame.command`）。段のグラフで最短の経路（まずアイテムなし）を探し、各辺を「同じ `World` ならそのまま、違えば入力を流し直し、だめなら段を探索し直す」でつなぎ、ゲームの開始からの 1 本のリプレイで検証する。報告は `stages[].return`（`home`、`verified` と `route`、`usesItem`、`notFound`）と `stuck`。倒れて戻る場所に戻るのも数える。証明（どう入力しても戻れない）と段の中の落とし穴は作っていない（`docs/solver-handoff.md`）。サンプルパックに詰みは無い。
 - A-4（パックの到達可能性の検査）は実装済み（ADR-0031。所有者の判断、2026-12-20）: `pack-cli reach <dir>`（`packages/pack-cli/src/reach.ts`。`validate` とは別のコマンドで、最初に同じ検査をする）。設定と意図した例外はパックの `data/analysis.json`（`files.analysis`、任意。ゲームは読まず、`loadPack` は `{ analysis: true }` のときだけ読む）: `feelProfile`、`limits`（`xStepPx` など）、`allow` の `unreached`（部屋と床のタイル 1 つ）、`noEntry`、`stuck`（部屋）。どれにも `note` が要る。失敗は入れない部屋、立てない足場、調べきった詰み（ソルバーの `notFound` の `explored: true`）で、上限の打ち切りと調べきれなかった詰みは警告。CI は Build の後に `pnpm pack:reach packs/sample`（retro、1 タイルの刻み、10 段。飾りの床 4 つを例外に書いた）。
+- M4-2（自分のパックでビルドして配備する）は実装済み（ADR-0032。所有者の判断、2026-12-20）: プラットフォームごと渡し、配備と更新は受け取った人の責任。所有者のサイトには所有者の中身だけを置き、他人のパックを読む機能（`?pack=`、フォルダ、キャッシュ）は作らない（ADR-0006 の設計初版を置き換えた）。`PACK_DIR` で開発サーバーとビルドのパックを選び、パックは `packs/<id>/`（アプリは `import.meta.env.VITE_PACK_PATH`）。ビルドの前に `loadPack` で検査し（`vite.config.ts` は Vite の `runnerImport` で `pack` を読む）、誤りがあれば止める。配るのはデータだけで `files.analysis` は外す。処理は `apps/player/tools/pack-dir.ts`。e2e は別の id と名前のパック（`e2e/make-other-pack.ts`）でビルドしたゲームをポート 4174 で確かめる。手順書は `docs/self-hosting.md`。公開用リポジトリと公開側の文言は所有者の判断で別に決める。
 - M4-1（スキーマの完成、`pack-cli`）は実装済み（ADR-0006 の「CLI」と改訂履歴。所有者の判断、2026-12-14）: `packages/pack-cli`（`core` と `pack` だけ、Vite の SSR ビルドで `dist/bin/main.js`）。`validate <dir>`（`loadPack` と同じ検査 + `credits.json` に書いたファイルの実在。URL は M4-2）と `schema`（`pack` の `packJsonSchemas()`、`z.toJSONSchema` の入力側、`$id` なし）。生成物の `schemas/` はコミットし、`pack-cli` のテストが最新かを確かめる（Biome の対象外）。VS Code の補完は `.vscode/settings.json` の `json.schemas`（パックの JSON に `$schema` は書かない）。`credits.json` はスキーマで検査し、パックが使う画像にはすべて項目が要る（`loadPack`）。JSON Schema に書けないので、pack のスキーマに `z.custom` は使わない。
 - M1-5（Phaser 描画、サンプルパック、キーボードとゲームパッド、Playwright smoke）は実装済み:
   - `pack`: zod のスキーマ、Tiled の取り込み、`loadPack(fetchLike, baseUrl)`（エラーは `file#/pointer: message` でまとめて報告、パック外のパスは拒否）。
@@ -152,6 +156,7 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - M2-2（キーコンフィグ、非標準ゲームパッド、設定の保存）は実装済み: 設定画面は `apps/player/src/settings-panel.ts`（HUD 帯の右端の歯車か `menu` で開き、開いている間はゲームを止める）、文言は `ui-strings.ts`（ブラウザの言語で日英。公開情報なので変更は所有者の確認を取る）、保存は `settings.ts` と `settings-idb.ts`（`idb-keyval` 6.3.0、`settings:global` と `settings:<packId>`）。`input` の `ActionMap` はユーザの上書きを重ね、`GamepadDevice` は非標準パッドを `Gamepad.id` ごとの割当で読む。決定の記録は ADR-0008 と ADR-0011 の改訂履歴（2026-11-19）。
 - M2-3（操作感の切替、補間の上書き、デバッグ表示）は実装済み: 設定画面で操作感を選ぶと部屋の入口からやり直す（パックごとに保存）。補間は「操作感に合わせる / 滑らか / なし」。デバッグ表示（当たり判定の枠、入力から描画までの遅延などの数値、`desynchronized` の切替）は開発と PR のプレビューだけ（`apps/player/src/debug.ts` の `debugAllowed`）。`desynchronized` は採用しない（2026-12-15、所有者の判断。デバッグ表示の切替は残す）。決定の記録は ADR-0008、ADR-0011、ADR-0004 の改訂履歴（2026-11-19）。
 - M2-4（仮想パッドの配置の編集）は実装済み: 設定画面の「配置を変える」から開き、パッドをドラッグして動かす。横向きと縦向きで別々に保存する（`settings:<packId>` の `touchLayouts`）。編集の純粋な計算は `input` の `touch-layout-edit.ts`、編集の帯は `apps/player/src/touch-layout-editor.ts`。決定の記録は ADR-0008 と ADR-0011 の改訂履歴（2026-11-20）。
+- M2-6（スマホの操作の見直し）は実装済み（ADR-0008 の改訂履歴、2026-12-23。所有者の要望）: 仮想パッドの `menu` のボタン（三本線。サンプルはジャンプの上）と、HUD の右端のボタンはメニューを開くときは三本線。`floating: true` のスティックはパッド領域の D-pad の側の半分のどこからでも出て（ボタンが先）、輪の外へ出た指を追う（`touch-geometry.ts` の `inFloatingZone`、`touch-pad.ts`）。サンプルパックは浮動。
 - M2-5 の前半（HP、HP の表示、触れると HP が減るタイル、水中の動き）は実装済み: 設計は ADR-0016。core の `sim/hp.ts`（`interaction` での HP の減少、倒れたら生きているメンバーへ交代、全員倒れたら部屋の入口に全快で戻る）、媒体の操作感は `runtime/feel.ts` の `activeFeel`。パックは `rules.hp`、`rules.hazards`（能力タグで減る速さを変える）、`characters` の `hp`、`feel` の `media`、タイルの `hazard` と `medium`。HUD はアイコンの右に HP のゲージ（`renderer-phaser/src/hud.ts` の `hudLayout`。HP は細かく、サンプルパックは最大 120）。サンプルパックの水は全員が入れて HP が減る（`move:swim` は遅い）。
 - ゲーム画面の大きさ（ADR-0010 の改訂履歴、2026-11-21）: PC は整数倍で 3 倍まで、タッチ画面は画面に合わせる（`apps/player/src/index.ts` の `scaling`、`renderer-phaser` の `scaling.ts`）。外部ライブラリは `vendor-*.js` に分けている（ADR-0014 の改訂履歴）。
 - M2-5 の後半（剣を振る攻撃）は実装済み（ADR-0017）: `attack` アニメーションを持つキャラクターが振れる（長さはコマの合計、各コマの `hitbox`）。地上でも歩きながら振れる（操作感の `attackOnGround`、既定は `move`）。`World.controller.attackUntilTick`、`RenderSnapshot.hitboxes`（デバッグ表示）。攻撃のコマは 32×24（体は待機の絵のまま、腕と剣を描き足した。ADR-0017 の改訂履歴）。当たったときの処理（敵、ダメージ）は M3-4。
@@ -170,4 +175,5 @@ pnpm は `packageManager`（pnpm 12）で固定されている。Node は `.nvmr
 - M3-5b（ゲームオーバー）は実装済み（ADR-0028）: 所有者の判断で、HP の共有（`hp.scope: 'shared'`）とキャラクターごとの所持品（`inventory.scope: 'perCharacter'`）は作らない（読み込み時に拒否）。`onDeath` と `onAllDown` に `gameOver`（`switchToAlive` で生きているメンバーがいないときだけ `onAllDown` に従う）。ゲームオーバーは `World.gameOver`（hash に入る）で、立つと `step` は tick だけを進める（倒れた絵のまま、魂は描かない）。`UiState.gameOver` でアプリが窓を出す（`apps/player/src/game-over.ts`）: 「ゲームオーバー」の見出しと「つづきから」（セーブがあるとき、ロードの 4 枠へ）と「タイトルへ」（タイトルの無いパックは「はじめから」）。`ui.json` の無いパックはすぐに入口から始め直す。サンプルパックのルールは変えていない（ゲームオーバーにならない）。e2e は `rules.json` を差し替えて確かめる。メニューのフォントに字を足した（イ、タ、バ、ル）。
 - M3-7（タイトル画面）は実装済み（ADR-0023）: `ui.json` の `title`（名前、ロゴの絵、後ろに見せる場所）があるパックは、開くとタイトルが出る（無いパックはすぐ始まる）。項目は「はじめる」「せってい」で、操作と表示は `apps/player/src/title.ts`（純粋な関数）、配線は `boot.ts`。タイトルの間はゲームを止め、「はじめる」で `entry` から始める。core は変えていない。ページの題名はゲームの名前（本番以外はビルドの種類を添える）。e2e は `e2e/menus.ts` の `startGame` でタイトルを抜けてから始める。サンプルのロゴ（`atlases/title.png`、240×45）は所有者の Gemini の絵を縮めたもの。名前は「2D Retro Sample」（一覧のカードも同じ名前）。
 - M3-8（戻れるアイテム）は実装済み（ADR-0030）: アイテムの `returnsToSavePoint`（メニューの「もちもの」で選んで使い、最後に触れたセーブポイントへワープと同じ部屋の移動で戻る。減らない）。使えないのは、まだセーブポイントに触れていないとき、`returnBlocked` の部屋（Tiled のマップのプロパティ。ボスの部屋）、部屋の移動や倒れる演出の間。core の `itemCheck`（理由つき）と入力のコマンド `COMMAND_USE_ITEM`（引数は `items.json` の順番。`inputIntent` の前に見る）。着くのはセーブポイントの上なので、触れたときと同じく全快する。セーブポイントの `heals: false` で全快しない（所有者の判断、2026-12-16）。メニューの「もちもの」は決定で一覧に入り、使えないときは名前を暗くしてヘルプに理由を出す。サンプルパックは hub のセーブポイントの先の段差を越えたところに「リターンリング」。
+- M4-3（音）は実装済み（ADR-0033。所有者の判断、2026-12-21）: core は `StepOutput.sounds` / `FrameView.sounds` に出来事の名前（`SOUND_EVENTS` の 17 個。`sim/sounds.ts`）を出す。`step` が tick の前後の `World` と `TickFacts`（`combatStep` の戻り値、`hpStep` の倒れた）を比べて決め、`World` には書かない（ハッシュ、リプレイ、golden は変わらない）。パックは `audio.json`（`files.audio`。`sfx`、`bgm` とループ点、`events` は出来事とメニューの `UI_SOUND_EVENTS` → `sfx`）と部屋のプロパティ `bgm`。描画層の `AudioDirector`（解錠前の BGM を覚えて `UNLOCKED` 後に鳴らす）と `PhaserSound`（BGM は自前の `AudioBufferSourceNode`）。アプリはメニューの音（`menu-sound.ts`）と `settings:global` の `volume`（0〜10、既定 8 / 6 / 8。設定画面の「音」。文言は公開情報）。サンプルの音は `scripts/sound` で合成した WAV（`packs/sample/audio/`、仕様は `scripts/sound/sample.json`、CC0）。形式と iOS の実機の確かめは M4-5。
 - 素材（はしご、メニューなど）の進め方（所有者の要望、2026-11-23）: 所有者が Gemini で作り、Claude は指示文と下絵を用意して、届いた絵を決めた大きさに整える。

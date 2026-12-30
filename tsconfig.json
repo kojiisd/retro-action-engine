@@ -8,6 +8,7 @@
     { "path": "packages/solver" },
     { "path": "packages/pack-cli" },
     { "path": "apps/player" },
-    { "path": "scripts/font" }
+    { "path": "scripts/font" },
+    { "path": "scripts/sound" }
   ]
 }

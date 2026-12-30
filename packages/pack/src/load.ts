@@ -1,5 +1,6 @@
 import type {
   AssetManifest,
+  AudioDef,
   CameraDef,
   CharacterDef,
   FeelProfile,
@@ -13,6 +14,7 @@ import type {
 } from '@retro-action-engine/core';
 import { savePointSpawnId } from '@retro-action-engine/core';
 import type { z } from 'zod';
+import { readAudio } from './audio';
 import { convertMotion, convertProfile, toFx } from './convert';
 import { convertCombat, convertDropRules, convertEnemies, convertProjectiles } from './enemies';
 import { IssueList, PackLoadError, zodIssues } from './errors';
@@ -22,6 +24,7 @@ import {
   type AnalysisJson,
   analysisSchema,
   atlasSchema,
+  audioSchema,
   cameraSchema,
   charactersSchema,
   creditsSchema,
@@ -178,6 +181,7 @@ export async function loadPack(
     gimmicks: f.gimmicks === undefined ? undefined : path(f.gimmicks, ['gimmicks']),
     enemies: f.enemies === undefined ? undefined : path(f.enemies, ['enemies']),
     events: f.events === undefined ? undefined : path(f.events, ['events']),
+    audio: f.audio === undefined ? undefined : path(f.audio, ['audio']),
     analysis:
       f.analysis === undefined || options.analysis !== true
         ? undefined
@@ -196,21 +200,34 @@ export async function loadPack(
 
   const readParsed = async <S extends z.ZodType>(file: string | undefined, schema: S) =>
     file === undefined ? undefined : parse(file, schema, await read(file));
-  const [characters, rules, feel, input, camera, ui, items, gimmicks, enemies, events, credits] =
-    await Promise.all([
-      readParsed(files.characters, charactersSchema),
-      readParsed(files.rules, rulesSchema),
-      readParsed(files.feel, feelSchema),
-      readParsed(files.input, inputSchema),
-      readParsed(files.camera, cameraSchema),
-      readParsed(files.ui, uiSchema),
-      readParsed(files.items, itemsSchema),
-      readParsed(files.gimmicks, gimmicksSchema),
-      readParsed(files.enemies, enemiesSchema),
-      readParsed(files.events, eventsSchema),
-      readParsed(files.credits, creditsSchema),
-    ]);
-  /** Pack paths of the images the pack uses (for the credits check). */
+  const [
+    characters,
+    rules,
+    feel,
+    input,
+    camera,
+    ui,
+    items,
+    gimmicks,
+    enemies,
+    events,
+    credits,
+    audio,
+  ] = await Promise.all([
+    readParsed(files.characters, charactersSchema),
+    readParsed(files.rules, rulesSchema),
+    readParsed(files.feel, feelSchema),
+    readParsed(files.input, inputSchema),
+    readParsed(files.camera, cameraSchema),
+    readParsed(files.ui, uiSchema),
+    readParsed(files.items, itemsSchema),
+    readParsed(files.gimmicks, gimmicksSchema),
+    readParsed(files.enemies, enemiesSchema),
+    readParsed(files.events, eventsSchema),
+    readParsed(files.credits, creditsSchema),
+    readParsed(files.audio, audioSchema),
+  ]);
+  /** Pack paths of the images and sounds the pack uses (for the credits check). */
   const usedImages = new Set<string>();
   const strings: Record<string, Record<string, string>> = {};
   for (const [lang, file] of stringFiles) {
@@ -837,6 +854,24 @@ export async function loadPack(
       };
     }
   }
+  // ---- sounds (ADR-0033) ----
+  const roomFileOf = (roomId: string) =>
+    roomFiles.find((file) => file !== undefined && roomIdOf(file) === roomId) as string;
+  let audioDef: AudioDef | undefined;
+  if (audio !== undefined && files.audio !== undefined) {
+    audioDef = readAudio(audio, files.audio, rooms, roomFileOf, issues, (relative, where) => {
+      const p = resolve(files.audio as string, relative, where);
+      if (p === undefined) return undefined;
+      usedImages.add(p);
+      return packUrl(baseUrl, p);
+    });
+  } else {
+    for (const room of Object.values(rooms)) {
+      if (room.bgm !== undefined) {
+        issues.error(roomFileOf(room.id), ['properties'], `bgm "${room.bgm}" needs files.audio`);
+      }
+    }
+  }
   // ---- credits (docs/pack-spec.md 11) ----
   if (credits !== undefined && files.credits !== undefined) {
     const creditsFile = files.credits;
@@ -899,6 +934,7 @@ export async function loadPack(
     ...(camera === undefined ? {} : { camera: cameraDef(camera) }),
     ...(stringFiles.length === 0 ? {} : { strings }),
     ...(uiDef === undefined ? {} : { ui: uiDef }),
+    ...(audioDef === undefined ? {} : { audio: audioDef }),
   };
   const analysisJson = await readParsed(files.analysis, analysisSchema);
   if (analysisJson !== undefined && files.analysis !== undefined) {

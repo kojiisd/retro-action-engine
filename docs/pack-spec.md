@@ -462,10 +462,11 @@ type GamepadInputId =
       "default": {
         "handedness": "right",
         "opacity": 0.5,
-        "dpad": { "cx": 0.13, "cy": 0.72, "radius": 0.22, "deadzoneRatio": 0.25, "floating": false },
+        "dpad": { "cx": 0.13, "cy": 0.72, "radius": 0.22, "deadzoneRatio": 0.25, "floating": true },
         "buttons": [
           { "action": "jump", "cx": 0.9, "cy": 0.76, "radius": 0.12 },
-          { "action": "switch", "cx": 0.76, "cy": 0.56, "radius": 0.09 }
+          { "action": "switch", "cx": 0.76, "cy": 0.56, "radius": 0.09 },
+          { "action": "menu", "cx": 0.9, "cy": 0.3, "radius": 0.07 }
         ]
       }
     }
@@ -475,6 +476,7 @@ type GamepadInputId =
 
 - `touch.layout` は `touch.layouts` にある名前でなければならない（読み込み時に検査する）。
 - パックで使わない action のボタンは置かない（例: 攻撃の無いパックに `attack` を置かない）。
+- `floating: true` のスティックは、レバー側の画面の半分のどこからでも出る（[input-and-feel.md](input-and-feel.md) 9.2）。スマホでメニューを開きやすくするには `menu` のボタンを置く。
 
 ### 4.8 `camera.json`
 
@@ -496,30 +498,40 @@ type GamepadInputId =
 - `scroll.snapToTileRows: true` はまだ使えない（読み込み時に拒否する）。
 - 部屋はビュー（プレイ領域）より大きくてよい。カメラは部屋の境界の内側に収める。
 
-### 4.9 `audio.json`
+### 4.9 `audio.json`（任意、M4-3、ADR-0033）
 
 ```ts
 interface AudioDef {
-  sfx: Record<string, { src: string[]; volume?: number }>;         // 複数形式を優先順に
-  bgm: Record<string, { src: string[]; loopStart?: number; loopEnd?: number; volume?: number }>; // 秒
-  events: { jump?: string; land?: string; hit?: string; pickup?: string; switch?: string; menuMove?: string; menuConfirm?: string };
+  sfx: Record<string, { src: string[]; volume?: number }>;  // src は同じ音の形式違いを優先順に
+  bgm: Record<string, { src: string[]; volume?: number; loopStart?: number; loopEnd?: number }>; // 秒
+  events: Partial<Record<SoundEvent | UiSoundEvent, string>>; // 出来事 → sfx のキー
 }
 ```
 
 ```json
 {
   "sfx": {
-    "jump": { "src": ["audio/sfx/jump.ogg", "audio/sfx/jump.m4a"] },
-    "hit": { "src": ["audio/sfx/hit.ogg", "audio/sfx/hit.m4a"] }
+    "jump": { "src": ["../audio/sfx/jump.wav"], "volume": 0.6 },
+    "menu-move": { "src": ["../audio/sfx/menu-move.wav"], "volume": 0.5 }
   },
   "bgm": {
-    "hub": { "src": ["audio/bgm/hub.ogg", "audio/bgm/hub.m4a"], "loopStart": 4.0, "loopEnd": 36.0 }
+    "hub": { "src": ["../audio/bgm/hub.wav"], "volume": 0.7, "loopStart": 1.714, "loopEnd": 15.428 }
   },
-  "events": { "jump": "jump", "hit": "hit" }
+  "events": { "jump": "jump", "menuMove": "menu-move" }
 }
 ```
 
-`loopStart / loopEnd` を使う BGM は、Phaser の `SoundConfig` にループ点が無いため、描画層が `sound.context` を共有する自前の `AudioBufferSourceNode` で再生する。
+- パスはこのファイルからの相対。`volume` は 0〜1（無ければ 1）で、設定画面の音量に掛ける。
+- `events` の名前:
+  - エンジンの出来事（`SoundEvent`）: `jump`、`land`、`attack`、`enemyHit`、`enemyDefeat`、`shoot`、`hurt`、`heal`、`pickup`、`break`、`press`、`save`、`door`、`warp`、`partySwitch`、`down`、`gameOver`。それぞれがいつ起きるかは ADR-0033 の表にある。
+  - アプリの画面（`UiSoundEvent`）: `menuMove`、`menuConfirm`、`menuCancel`。
+  - 書かない出来事は鳴らない。知らない名前と、`sfx` に無いキーはエラー。
+- BGM は部屋ごとに、Tiled のマップのプロパティ `bgm`（文字列、`bgm` のキー）で選ぶ（5.2）。`bgm` の無い部屋は無音で、ゲームオーバーの間も止まる。
+  - 曲は `loopEnd`（無ければ終わり）から `loopStart`（無ければ始まり）に戻って繰り返す。前奏を 1 回だけ鳴らすときは、前奏の長さを `loopStart` に書く。
+  - ループ点は描画層が `sound.context` を共有する自前の `AudioBufferSourceNode` で扱う（Phaser の `SoundConfig` にループ点が無いため）。
+- 形式は今は WAV。どの形式を何本置くかは M4-5 の実機検証で決める（`src` は配列のまま）。
+- 音のファイルにもすべて `credits.json` の項目が要る（11）。
+- サンプルパックの音は `scripts/sound` で合成する（仕様は `scripts/sound/sample.json`）。
 
 ### 4.10 `strings.<lang>.json`
 
@@ -597,7 +609,10 @@ interface AudioDef {
 
 規約外のレイヤ名は警告付きで無視する（`parallax-*` は将来の拡張用に予約）。
 
-マップ（部屋）のプロパティは `returnBlocked`（bool）だけを読む。`true` の部屋にいる間は、`returnsToSavePoint` のアイテムを使えない（ボスの部屋に付ける。M3-8、ADR-0030）。ほかのプロパティは警告付きで無視する。
+マップ（部屋）のプロパティは次の 2 つを読む。ほかのプロパティは警告付きで無視する。
+
+- `returnBlocked`（bool）: `true` の部屋にいる間は、`returnsToSavePoint` のアイテムを使えない（ボスの部屋に付ける。M3-8、ADR-0030）。
+- `bgm`（string）: 部屋の BGM。`audio.json` の `bgm` のキー（4.9、M4-3、ADR-0033）。
 
 ### 5.3 タイルクラス（タイルセットの `class` とプロパティ）
 
@@ -678,18 +693,15 @@ Tiled の外部タイルセット形式をそのまま使う。`image` はタイ
 - `engine.formatVersion` はパックが要求する仕様範囲。エンジンが範囲外なら理由を表示して拒否する。
 - `saveCompat` はパックが読み込めるセーブの `packVersion` の範囲。範囲外のセーブは読み込みを拒否し、エクスポートを案内する。`>=`、`>`、`<=`、`<`、`=` の比較を空白で並べた形だけを読む（`^`、`~`、`||` は読み込み時に拒否する。ADR-0027）。
 
-## 10. 外部パックの読み込み
+## 10. 自分のパックでビルドする（M4-2、ADR-0032）
 
-| ソース | 指定方法 | 備考 |
-| --- | --- | --- |
-| `builtin` | 既定 | リポジトリの `packs/sample/`。`apps/player` のビルドで `packs/sample/` として配信する（M1-5） |
-| `url` | `?pack=https://example.net/my-pack/` | 末尾 `/` のディレクトリ URL。CORS（`Access-Control-Allow-Origin`）が必要。http は拒否 |
-| `localDirectory` | 設定画面の「フォルダを開く」 | File System Access API。未対応ブラウザは `<input webkitdirectory>`。iOS は zip を選択 |
-| `cached` | 設定画面の一覧 | 読み込み済みパックを IndexedDB から復元 |
+ゲーム（`apps/player`）は、ビルドに入れた 1 つのパックを読む。どのパックを入れるかは環境変数 `PACK_DIR` で決める（無ければ `packs/sample`）。手順は [self-hosting.md](self-hosting.md)。
 
-- 初回読み込み時に出所（URL またはフォルダ名）、`name`、`version`、`licenses` を表示して確認を求める。
-- 読み込んだ外部パックは `url + version` をキーに IndexedDB に保存し、オフラインでも選べる。
-- 外部パックのコードは読み込まない。`scripts/` があっても無視し警告する。
+- `PACK_DIR` は絶対パスか、リポジトリの直下からの相対パス。`pnpm dev`（開発サーバー）と `pnpm game:build` が読む。
+- パックは `packs/<pack.json の id>/` に入る（サンプルは `packs/sample/`）。
+- ビルドの前に `loadPack` と同じ検査をし、誤りがあればビルドを止める。
+- 入るのはデータ（`.json`、`.tmj`、`.png`）だけ。`files.analysis`（4.12）は入らない。パックのコードは読み込まない（ADR-0005）。
+- 所有者のサイトで他人のパックを読む機能（URL の `?pack=`、フォルダを開く、IndexedDB のキャッシュ）は作らない（設計初版の案。ADR-0032 で置き換えた）。
 
 ## 11. ライセンスとクレジット
 

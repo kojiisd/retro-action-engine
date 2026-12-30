@@ -207,6 +207,62 @@ describe('TouchPadDevice', () => {
     expect(pad.state().dpadCenter).toEqual({ x: placed.dpad.x, y: placed.dpad.y });
   });
 
+  it('starts a floating d-pad anywhere on its half of the pad, but not on a button', () => {
+    const floating: TouchLayout = {
+      ...LAYOUT,
+      dpad: { ...LAYOUT.dpad, floating: true },
+      // A button on the d-pad's half: it keeps its fingers.
+      buttons: [...LAYOUT.buttons, { action: 'menu', cx: 0.3, cy: 0.1, radius: 0.05 }],
+    };
+    const { buffer, pad, placed } = rig(floating);
+    // Far from the ring (160, 240; r = 100), still on the left half.
+    pad.pointerDown(1, 330, 60);
+    expect(pad.state().dpadCenter).toEqual({ x: 330, y: 60 });
+    pad.pointerMove(1, 330, 120);
+    expect(buffer.nextFrame().held).toBe(m('down'));
+    pad.pointerUp(1);
+    buffer.nextFrame();
+
+    const menu = placed.buttons[2] as { x: number; y: number };
+    pad.pointerDown(2, menu.x, menu.y);
+    expect(buffer.nextFrame().held).toBe(m('menu'));
+    expect(pad.state().dpadFinger).toBeUndefined();
+    pad.pointerUp(2);
+    buffer.nextFrame();
+
+    // The right half (no button there) does nothing.
+    pad.pointerDown(3, 450, 60);
+    expect(pad.state().dpadFinger).toBeUndefined();
+    expect(buffer.nextFrame().held).toBe(0);
+  });
+
+  it('pulls a floating d-pad along with a finger that leaves its ring', () => {
+    const floating = { ...LAYOUT, dpad: { ...LAYOUT.dpad, floating: true } };
+    const { buffer, pad } = rig(floating);
+    pad.pointerDown(1, 200, 200);
+    pad.pointerMove(1, 350, 200); // 150 px right: 50 px past the ring (r = 100)
+    expect(pad.state().dpadCenter).toEqual({ x: 250, y: 200 });
+    expect(pad.state().dpadFinger).toEqual({ dx: 100, dy: 0 });
+    expect(buffer.nextFrame().held).toBe(m('right'));
+    // Back the other way: left at once, from the new center.
+    pad.pointerMove(1, 230, 200);
+    expect(buffer.nextFrame().held).toBe(m('left'));
+  });
+
+  it('starts a left-handed floating d-pad on the right half', () => {
+    const floating: TouchLayout = {
+      ...LAYOUT,
+      handedness: 'left',
+      dpad: { ...LAYOUT.dpad, floating: true },
+    };
+    const { pad } = rig(floating);
+    pad.pointerDown(1, 100, 100);
+    expect(pad.state().dpadFinger).toBeUndefined();
+    pad.pointerUp(1);
+    pad.pointerDown(2, 500, 60);
+    expect(pad.state().dpadCenter).toEqual({ x: 500, y: 60 });
+  });
+
   it('releases a disabled button and does not press it again', () => {
     const { buffer, pad, placed } = rig();
     const swap = placed.buttons[1] as { x: number; y: number };

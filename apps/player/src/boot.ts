@@ -5,6 +5,7 @@ import {
   type Notice,
   type StartState,
   switchToCommand,
+  type UiSoundEvent,
   useItemCommand,
 } from '@retro-action-engine/core';
 import {
@@ -20,7 +21,7 @@ import {
   touchOverrideOf,
 } from '@retro-action-engine/input';
 import { type FetchLike, loadPack, localize, pickLanguage } from '@retro-action-engine/pack';
-import { type Scaling, startRenderer } from '@retro-action-engine/renderer-phaser';
+import { type Scaling, startRenderer, volumeGain } from '@retro-action-engine/renderer-phaser';
 import type { Binding } from './bindings-edit';
 import { controlsHelp } from './controls-help';
 import { formatStats, LatencyMeter } from './debug';
@@ -36,6 +37,7 @@ import {
   menuView,
   openMenu as openGameMenuState,
 } from './menu';
+import { menuSound } from './menu-sound';
 import { menuStrings } from './menu-strings';
 import {
   makeSave,
@@ -54,6 +56,8 @@ import {
   type PackSettings,
   SettingsStore,
   type TouchPadMode,
+  VOLUME_LEVELS,
+  type VolumeSettings,
 } from './settings';
 import { createGearButton, createSettingsPanel } from './settings-panel';
 import {
@@ -322,6 +326,17 @@ export async function bootGame(options: BootOptions): Promise<Game> {
       globalSettings = { ...globalSettings, interpolation: mode };
       void save(settingsStore.saveGlobal(globalSettings));
     },
+    ...(runtime.audio === undefined
+      ? {}
+      : {
+          sound: {
+            get: () => globalSettings.volume,
+            set: (volume: VolumeSettings) => {
+              globalSettings = { ...globalSettings, volume };
+              void save(settingsStore.saveGlobal(globalSettings));
+            },
+          },
+        }),
     ...(debug === undefined
       ? {}
       : {
@@ -392,14 +407,22 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     const name = itemLook(runtime, notice.itemId, language).name;
     return mStrings.got(notice.count > 1 ? `${name} x${notice.count}` : name);
   };
+  // The app's own sounds (ADR-0033) since the last frame, for the renderer.
+  let uiSounds: UiSoundEvent[] = [];
+  const playUi = (event: UiSoundEvent | undefined) => {
+    if (event !== undefined) uiSounds.push(event);
+  };
   const openGame = () => {
     if (gameMenu !== null) return;
+    playUi('menuConfirm');
     gameMenu = openGameMenuState(menuContext());
     gameMenuPressed = [];
   };
   const closeGame = () => {
     if (gameMenu === null) return;
     gameMenu = null;
+    // Closed by `menu` or the gear (a choice in it has its own sound).
+    if (uiSounds.length === 0) playUi('menuCancel');
     // Start the game again from "everything released", as after the settings.
     menuLocked = (heldNow() & MENU) !== 0;
     buffer.focusLost();
@@ -414,6 +437,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     )) {
       if (gameMenu === null) break;
       const result = menuStep(gameMenu, button, menuContext());
+      playUi(menuSound(button, gameMenu, result.state));
       gameMenu = result.state;
       const effect = result.effect;
       if (effect?.kind === 'close') closeGame();
@@ -491,6 +515,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     )) {
       if (slotList === null) break;
       const result = slotListStep(slotList.state, button, slotList.rows);
+      playUi(menuSound(button, slotList.state, result.state));
       slotList = { ...slotList, state: result.state };
       if (result.effect === undefined) continue;
       if (result.effect === 'cancel') {
@@ -525,6 +550,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     )) {
       if (title === null || panel.open) break;
       const result = titleStep(title, button);
+      playUi(menuSound(button, title, result.state));
       title = result.state;
       if (result.effect === 'start') startGame();
       else if (result.effect === 'continue') openSlots('load');
@@ -560,6 +586,7 @@ export async function bootGame(options: BootOptions): Promise<Game> {
     )) {
       if (gameOver === null || slotList !== null || panel.open) break;
       const result = gameOverStep(gameOver, button);
+      playUi(menuSound(button, gameOver, result.state));
       gameOver = result.state;
       if (result.effect === 'continue') openSlots('load');
       else if (result.effect === 'restart') newGame();
@@ -763,6 +790,19 @@ export async function bootGame(options: BootOptions): Promise<Game> {
         runtime.feel[session.startState.feelProfile]?.interpolation,
       ),
     showColliders: () => debug !== undefined && globalSettings.debug.hitboxes,
+    audio: () => {
+      const events = uiSounds;
+      uiSounds = [];
+      const v = globalSettings.volume;
+      return {
+        events,
+        volumes: {
+          master: volumeGain(v.master, VOLUME_LEVELS),
+          bgm: volumeGain(v.bgm, VOLUME_LEVELS),
+          sfx: volumeGain(v.sfx, VOLUME_LEVELS),
+        },
+      };
+    },
     desynchronized,
     afterDraw: () => {
       if (meter === undefined) return;

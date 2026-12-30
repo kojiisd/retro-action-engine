@@ -65,6 +65,17 @@ export function inTouchArea(circle: Circle, x: number, y: number): boolean {
 }
 
 /**
+ * True when a finger at (x, y) may start a floating d-pad (docs/input-and-feel.md 9.2): on the
+ * d-pad's half of the pad area (split down the middle, the side its center is on), or on the
+ * d-pad's own touch area. Buttons are checked first by the caller.
+ */
+export function inFloatingZone(placed: PlacedLayout, x: number, y: number): boolean {
+  if (inTouchArea(placed.dpad, x, y)) return true;
+  const middle = placed.width / 2;
+  return placed.dpad.x <= middle ? x < middle : x >= middle;
+}
+
+/**
  * The button under (x, y), as an index into `buttons`, among those `enabled` allows. Where touch
  * areas overlap, the button whose center is nearest relative to its size wins; then the lower
  * index.

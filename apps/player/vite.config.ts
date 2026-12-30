@@ -1,7 +1,7 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { readFileSync, statSync } from 'node:fs';
+import { sep } from 'node:path';
+import { defineConfig, type Plugin, runnerImport } from 'vite';
+import { checkPack, packFiles, resolvePackDir, servedFile, typeOf } from './tools/pack-dir';
 
 // The deploy workflows build PR previews under /pr-<n>/ and production under /.
 const base = process.env.VITE_BASE ?? '/';
@@ -9,50 +9,61 @@ if (!base.startsWith('/') || !base.endsWith('/')) {
   throw new Error(`VITE_BASE must start and end with "/", got "${base}"`);
 }
 
-/** The sample pack: data only, outside the app (docs/architecture.md 3, issue #3). */
-const PACK_DIR = fileURLToPath(new URL('../../packs/sample/', import.meta.url));
-/** Where the app finds it: `${BASE_URL}packs/sample/`. */
-const PACK_PATH = 'packs/sample/';
-/** Pack files are data. Anything else in the directory is not served or copied. */
-const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  '.json': 'application/json',
-  '.tmj': 'application/json',
-  '.png': 'image/png',
-};
+/** The pack this build uses: `PACK_DIR`, or the sample pack (M4-2, ADR-0032). */
+const pack = resolvePackDir(process.env.PACK_DIR);
 
-const typeOf = (file: string) => CONTENT_TYPES[file.slice(file.lastIndexOf('.'))];
+/**
+ * Checks the pack with the game's own loader before a build; a pack with problems stops it. The
+ * dev server only reports them (the game shows the same when it loads).
+ */
+async function packProblems(): Promise<readonly string[]> {
+  const { module } = await runnerImport<typeof import('@retro-action-engine/pack')>(
+    '@retro-action-engine/pack',
+    { configFile: false, logLevel: 'silent' },
+  );
+  const { errors, warnings } = await checkPack(pack, module.loadPack);
+  for (const warning of warnings) console.warn(`[pack] ${warning}`);
+  return errors;
+}
 
-function packFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((entry) => {
-      const path = join(dir, entry.name);
-      return entry.isDirectory() ? packFiles(path) : [path];
-    })
-    .filter((file) => typeOf(file) !== undefined);
+/** Before a build: a pack with problems stops it. */
+function packCheck(): Plugin {
+  return {
+    name: 'retro-action-engine:pack-check',
+    apply: 'build',
+    async buildStart() {
+      const errors = await packProblems();
+      if (errors.length > 0) {
+        this.error(
+          `the pack at ${pack.dir} has ${errors.length} problem(s):\n${errors.join('\n')}`,
+        );
+      }
+    },
+  };
 }
 
 /**
- * Serves the sample pack in dev and copies it into the build at the same URL, so the app loads it
- * the same way in both. Small and local on purpose: no extra dependency for a static copy.
+ * Serves the pack in dev and copies it into the build at the same URL, so the app loads it the
+ * same way in both. Small and local on purpose: no extra dependency for a static copy.
  */
-function samplePack(): Plugin {
+function packAssets(): Plugin {
   return {
-    name: 'retro-action-engine:sample-pack',
+    name: 'retro-action-engine:pack',
     configureServer(server) {
-      const prefix = `${base}${PACK_PATH}`;
+      // Vitest starts a server from this config too; the tests load packs themselves.
+      if (process.env.VITEST === undefined) {
+        void packProblems().then((errors) => {
+          for (const error of errors) server.config.logger.error(`[pack] ${error}`);
+        });
+      }
+      const prefix = `${base}${pack.path}`;
       server.middlewares.use((req, res, next) => {
         const url = (req.url ?? '').split('?')[0] ?? '';
         if (!url.startsWith(prefix)) return next();
-        const file = resolve(PACK_DIR, decodeURIComponent(url.slice(prefix.length)));
-        const type = typeOf(file);
-        // Only files inside the pack directory, of a data type.
-        if (!file.startsWith(PACK_DIR.endsWith(sep) ? PACK_DIR : PACK_DIR + sep) || !type) {
-          res.statusCode = 404;
-          return res.end();
-        }
+        const file = servedFile(pack, url.slice(prefix.length));
         try {
-          if (!statSync(file).isFile()) throw new Error('not a file');
-          res.setHeader('Content-Type', type);
+          if (file === undefined || !statSync(file).isFile()) throw new Error('not a pack file');
+          res.setHeader('Content-Type', typeOf(file) ?? 'application/octet-stream');
           res.end(readFileSync(file));
         } catch {
           res.statusCode = 404;
@@ -61,12 +72,11 @@ function samplePack(): Plugin {
       });
     },
     generateBundle() {
-      for (const file of packFiles(PACK_DIR)) {
-        const path = relative(PACK_DIR, file).split(sep).join('/');
+      for (const path of packFiles(pack)) {
         this.emitFile({
           type: 'asset',
-          fileName: `${PACK_PATH}${path}`,
-          source: readFileSync(file),
+          fileName: `${pack.path}${path}`,
+          source: readFileSync(`${pack.dir}${path.split('/').join(sep)}`),
         });
       }
     },
@@ -75,7 +85,9 @@ function samplePack(): Plugin {
 
 export default defineConfig({
   base,
-  plugins: [samplePack()],
+  plugins: [packCheck(), packAssets()],
+  // Where the app finds the pack (src/index.ts).
+  define: { 'import.meta.env.VITE_PACK_PATH': JSON.stringify(pack.path) },
   build: {
     rolldownOptions: {
       output: {

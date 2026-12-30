@@ -9,6 +9,7 @@ import { placeEnemies } from './enemies';
 import { enterRoom } from './exits';
 import { activeTags } from './items';
 import { activeCharacter, applyCharacter, isAlive, nextAlive } from './party';
+import type { TickFacts } from './sounds';
 
 // `roomGrid` lives in sim.ts, which imports this module; take it as an argument instead.
 type GridOf = (runtime: PackRuntime, roomId: string) => Parameters<typeof tileClassAt>[0];
@@ -91,7 +92,12 @@ export function settleBody(world: World, runtime: PackRuntime, gridOf: GridOf): 
  * back at the room's entry with full HP). Returns true when the body was moved without
  * travelling (do not interpolate its sprite).
  */
-export function hpStep(world: World, runtime: PackRuntime, gridOf: GridOf): boolean {
+export function hpStep(
+  world: World,
+  runtime: PackRuntime,
+  gridOf: GridOf,
+  facts?: Pick<TickFacts, 'down'>,
+): boolean {
   const rules = runtime.rules.hp;
   if (rules === undefined) return false;
   const party = world.party;
@@ -116,6 +122,7 @@ export function hpStep(world: World, runtime: PackRuntime, gridOf: GridOf): bool
   if (isAlive(world, party.activeIndex)) return false;
 
   // ---- Down ----
+  if (facts !== undefined) facts.down = true;
   party.hazardId = '';
   party.hazardTicks = 0;
   // With the going-down effect (ADR-0025) the switch, the restart or the end of the game waits

@@ -69,11 +69,21 @@ test.describe('landscape phone', () => {
     expect(dpad.y).toBeLessThan(canvas.y + canvas.height);
 
     const send = await touches(context, page);
-    const right = { x: dpad.x + dpad.width * 0.85, y: center(dpad).y, id: 1 };
+    // The stick floats (the sample pack): a finger anywhere on the left half, away from where
+    // the stick rests, puts it there.
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    const land = { x: viewport.width * 0.3, y: viewport.height * 0.35, id: 1 };
+    expect(land.x).toBeGreaterThan(dpad.x + dpad.width);
+    const right = { ...land, x: land.x + dpad.width * 0.35 };
     const tap = { ...center(jump), id: 2 };
     const knobX = () => page.locator('.touch-knob').evaluate((el) => Number(el.getAttribute('cx')));
     expect(await knobX()).toBe(0);
-    await send('touchStart', [right]);
+    await send('touchStart', [land]);
+    await page.waitForTimeout(100);
+    const moved = center(await box(page, '.touch-dpad'));
+    expect(moved.x).toBeCloseTo(land.x, 0);
+    expect(moved.y).toBeCloseTo(land.y, 0);
+    await send('touchMove', [right]);
     await page.waitForTimeout(200);
     // The stick's knob follows the finger to the right.
     expect(await knobX()).toBeGreaterThan(0);
@@ -84,6 +94,8 @@ test.describe('landscape phone', () => {
     await send('touchEnd', []);
     await page.waitForTimeout(100);
     expect(await knobX()).toBe(0);
+    // Let go, the stick is back where it rests.
+    expect(center(await box(page, '.touch-dpad')).x).toBeCloseTo(center(dpad).x, 0);
 
     const held = await heldSoFar(page);
     expect(held & actionMask('right', 'jump')).toBe(actionMask('right', 'jump'));

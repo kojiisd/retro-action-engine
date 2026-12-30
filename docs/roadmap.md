@@ -67,6 +67,7 @@ M1 完了時の状態: 1 画面で、2 人パーティの切替、移動、ジ�
 | M2-3 | 操作感プロファイル切替 UI、`interpolation` の on/off、デバッグ表示（AABB、遅延オーバーレイ）、`desynchronized` の実測 | プロファイル切替後の Feel scenario が両プロファイルで通る。Determinism (b) を補間 on/off の両方で実行 |
 | M2-4 | 仮想パッドのレイアウト編集 | レイアウト保存の往復テスト |
 | M2-5 | HP、HUD の HP 表示、触れると HP が減るタイル（水。全員が入れて、減る速さを能力タグで変える）、攻撃モーション。M3-4 と M3-5 の一部を前倒しする（所有者の判断、2026-11-20）。HP が 0 になったときの扱い、敵、セーブは M3 のまま | ADR を追加してから決める |
+| M2-6 | スマホの操作の見直し（所有者の要望、2026-12-23。ADR-0008 の改訂履歴）: 仮想パッドのメニューボタン（`menu` のアイコン、HUD の歯車はメニューを開くときは三本線）、浮動のスティックはレバー側の半分のどこからでも出て、輪の外へ出た指を追う。サンプルパックは浮動 | 浮動のスティックの Unit（半分のどこでも、ボタンが先、指を追う、左利き）。e2e で離れた位置から動かせ、パッドのメニューボタンで開閉できる |
 
 ## M3: ワールド
 
@@ -94,8 +95,8 @@ M1 完了時の状態: 1 画面で、2 人パーティの切替、移動、ジ�
 | サブステップ | 内容 | 受け入れ条件 |
 | --- | --- | --- |
 | M4-1 | zod スキーマの完成、`z.toJSONSchema` で `schemas/` 生成、参照整合性検査、`pack-cli` の分離（`validate` / `schema`）。所有者の判断（2026-12-14）: `pack-cli` は新しいパッケージ、`validate` はディレクトリだけ（URL は M4-2）、`schemas/` はコミットしてテストで最新を確かめる、`credits.json` はスキーマと実在の検査。設計は ADR-0006 | サンプルパックが `validate` を通る。壊したサンプルが期待どおりのパスでエラーになる Unit。生成した JSON Schema で VS Code 補完が効く（手動） |
-| M4-2 | 外部パック読み込み（`url` / `localDirectory` / `cached`）、確認ダイアログ、IndexedDB キャッシュ | Playwright で別オリジンのサンプルパックを `?pack=` から読み込める。`..` と http を拒否する Unit |
-| M4-3 | 音（SFX / BGM、iOS 解錠、ループ点）、`audio.json` | 解錠前の BGM 要求がキューされ `UNLOCKED` 後に再生される Unit（Sound のフェイク） |
+| M4-2 | 自分のパックでビルドして配備する（所有者の判断、2026-12-20。ADR-0032）。`PACK_DIR` で指定したパックで開発サーバーとビルドが動き、ビルドの前に検査する。パックは `packs/<id>/`。手順書 `docs/self-hosting.md`。設計初版の外部パック読み込み（`?pack=`、フォルダ、キャッシュ）は作らない | 別の id と名前のパックでビルドしたゲームが、そのパックを `packs/<id>/` から読んで起動する e2e。誤りのあるパックでビルドが止まる。パックの外と、データ以外と、`analysis.json` は配らない Unit |
+| M4-3 | 音（SFX / BGM、iOS 解錠、ループ点）、`audio.json`。所有者の判断（2026-12-21。ADR-0033）: 素材は `scripts/sound` で合成（音符と音色はデータ、CC0）、形式は今は WAV（M4-5 で確定）、効果音（core の出来事 + メニュー）と部屋ごとの BGM、既定で鳴らし設定画面に全体 / BGM / 効果音の音量 | 解錠前の BGM 要求がキューされ `UNLOCKED` 後に再生される Unit（Sound のフェイク）。出来事の音が決まった tick に 1 回出て、`World` のハッシュを変えない scenario。コミットした WAV が仕様と一致する Unit |
 | M4-4 | PWA（vite-plugin-pwa、precache、更新プロンプト）、`base` 配下のスコープ | Playwright でプレビュー URL 配下に SW が登録され、オフラインで再読み込みできる |
 | M4-6 | Content-Security-Policy の検討と導入（Phaser の WebGL とシェーダ、Service Worker、外部パックの URL 読み込みとの兼ね合い）。CloudFront の ResponseHeadersPolicy に追加する。外部ゲームの `/play/pocket-crown/`（Flutter Web。`script-src 'wasm-unsafe-eval'` などが要る）も確認の対象にする（ADR-0014 の 2026-11-30 の改訂） | CSP を付けた状態でプレビューの Playwright smoke（パック読込、SW 登録、外部パック読込）が通る。CDK テストで両ビヘイビアの CSP を検証 |
 | M4-5 | 実機検証 | チェックリスト（音の解錠、サイレントスイッチ、音声フォーマット、向き、セーフエリア、フルスクリーン）を iPhone / Android / PC で実施し結果を docs に記録。音声フォーマットを確定して pack-spec を更新 |

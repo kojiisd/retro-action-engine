@@ -17,6 +17,7 @@ import { eventConditionHolds, fireEvent } from './events';
 import { bodyRect, type Notice } from './gimmicks';
 import { attackHitbox, type FxRect } from './hitbox';
 import { shoot } from './projectiles';
+import type { TickFacts } from './sounds';
 
 /**
  * Enemies (ADR-0022): placed again on entering a room, a state machine each (ADR-0005), moved
@@ -341,9 +342,15 @@ function knock(world: World, id: number, dir: number, rules: HurtRules, up: bool
  * Hits in the `interaction` system (ADR-0022), after the gimmicks and before HP: the sword on
  * enemies (once per swing each), then enemies on the body (the lowest id touching it).
  */
-export function combatStep(world: World, runtime: PackRuntime): void {
+export function combatStep(
+  world: World,
+  runtime: PackRuntime,
+): Pick<TickFacts, 'hit' | 'defeated'> {
+  const facts = { hit: false, defeated: false };
   const rules = runtime.rules.combat;
-  if (rules === undefined || world.enemies.length === 0 || world.party.members.length === 0) return;
+  if (rules === undefined || world.enemies.length === 0 || world.party.members.length === 0) {
+    return facts;
+  }
   const t = world.tick;
   const c = world.controller;
   const body = bodyRect(world);
@@ -363,6 +370,8 @@ export function combatStep(world: World, runtime: PackRuntime): void {
       const away = centerX(r) - centerX(body);
       const dir = away === 0 ? c.facing : away < 0 ? -1 : 1;
       knock(world, e.id, dir, rules.enemy, defOf(runtime, e).fall !== undefined);
+      if (e.hp > 0) facts.hit = true;
+      else facts.defeated = true;
       if (e.hp <= 0) {
         const s = world.entities;
         const slot = s.slotOf(e.id);
@@ -387,9 +396,9 @@ export function combatStep(world: World, runtime: PackRuntime): void {
   }
 
   // ---- Enemies on the body ----
-  if (t < c.invulnUntilTick) return;
+  if (t < c.invulnUntilTick) return facts;
   const toucher = world.enemies.find((e) => overlaps(body, enemyRect(world, e.id)));
-  if (toucher === undefined) return;
+  if (toucher === undefined) return facts;
   hurtBody(
     world,
     rules,
@@ -397,6 +406,7 @@ export function combatStep(world: World, runtime: PackRuntime): void {
     centerX(enemyRect(world, toucher.id)),
     -toucher.facing,
   );
+  return facts;
 }
 
 /**

@@ -48,6 +48,160 @@
       "license": "M+ FONT LICENSE",
       "source": "M+ BITMAP FONTS 12 px (mplus_f12r.bdf, mplus_j12r.bdf), as included in https://github.com/itouhiro/PixelMplus (src/bdf.d)",
       "notes": "The glyphs the menu uses, copied pixel for pixel into one image by scripts/font. License: \"These fonts are free software. Unlimited permission is granted to use, copy, and distribute them, with or without modification, either commercially or noncommercially. THESE FONTS ARE PROVIDED AS IS WITHOUT WARRANTY.\""
+    },
+    {
+      "path": "audio/bgm/cellar.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/bgm/hub.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/attack.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/break.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/door.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/down.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/enemy-defeat.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/enemy-hit.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/game-over.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/heal.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/hurt.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/jump.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/land.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/menu-cancel.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/menu-confirm.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/menu-move.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/party-switch.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/pickup.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/press.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/save.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/shoot.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "audio/sfx/warp.wav",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
     }
   ]
 }

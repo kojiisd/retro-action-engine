@@ -48,6 +48,9 @@ const LAYERS = {
   },
   // Writes a pack's menu font from BDF files (ADR-0020). Run by hand; nothing imports it.
   'font-tools': { dir: 'scripts/font', name: '@retro-action-engine/font-tools', allowed: [] },
+  // Writes a pack's sounds from a spec of waves and notes (ADR-0033). Run by hand; nothing
+  // imports it.
+  'sound-tools': { dir: 'scripts/sound', name: '@retro-action-engine/sound-tools', allowed: [] },
 };
 
 // Vitest tests (*.test.ts) and Playwright tests (*.e2e.ts).

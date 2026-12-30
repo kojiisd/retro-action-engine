@@ -43,7 +43,8 @@
       "en": "data/strings.en.json"
     },
     "ui": "data/ui.json",
-    "analysis": "data/analysis.json"
+    "analysis": "data/analysis.json",
+    "audio": "data/audio.json"
   },
   "saveCompat": ">=0.1.0 <0.2.0",
   "licenses": {

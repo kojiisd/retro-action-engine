@@ -5,7 +5,7 @@
     "types": ["node"],
     "rootDir": "src",
     "outDir": "dist",
-    // Run directly by Node with type stripping, like infra/bin/app.ts.
+    // Run directly by Node with type stripping.
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },

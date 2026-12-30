@@ -59,4 +59,3 @@ retro-action-engine のエンジンに自分のパックを入れてビルドし
 - ビルドには、ゲームのファイルをすべて端末に取っておく Service Worker（`sw.js`）が入る。一度開けばオフラインでも遊べ、新しい版を配備すると、タイトル画面と設定画面に「新しい版があります」が出る。ホーム画面に追加できるようにするには、`pack.json` に `app`（名前、色、アイコン）を書く（[pack-spec.md](pack-spec.md) 3、ADR-0010 の改訂履歴）。配信では `sw.js` と `index.html` をキャッシュさせない（`Cache-Control: no-cache`）。Service Worker は HTTPS（と `localhost`）でだけ動く。
 - セーブと設定は、ブラウザの中の、配信した場所（オリジン）ごとに保存される。
 - GitHub で fork した場合、このリポジトリのデプロイのワークフロー（`.github/workflows/deploy.yml`、`preview.yml`）は、設定値が無いので動かない。CI（`ci.yml`）は動く。要らなければ消してよい。
-- このリポジトリの `infra/`、`apps/gallery`、`site.json` は作者のサイト用で、自分のゲームの配備には要らない。

@@ -202,6 +202,27 @@
       "license": "CC0-1.0",
       "source": "original",
       "notes": "Synthesized by scripts/sound from the waves and notes in scripts/sound/sample.json."
+    },
+    {
+      "path": "icons/apple-touch-icon.png",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Home screen icon: the explorer idle sprite (atlases/characters.png) on the wall and ground tiles (tilesets/main.png), scaled by whole numbers."
+    },
+    {
+      "path": "icons/icon-192.png",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Home screen icon: the explorer idle sprite (atlases/characters.png) on the wall and ground tiles (tilesets/main.png), scaled by whole numbers."
+    },
+    {
+      "path": "icons/icon-512.png",
+      "author": "kojiisd",
+      "license": "CC0-1.0",
+      "source": "original",
+      "notes": "Home screen icon: the explorer idle sprite (atlases/characters.png) on the wall and ground tiles (tilesets/main.png), scaled by whole numbers."
     }
   ]
 }

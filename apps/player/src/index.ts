@@ -2,6 +2,7 @@ import { PackLoadError } from '@retro-action-engine/pack';
 import { bootGame } from './boot';
 import { readBuildInfo, summarizeBuild } from './build-info';
 import { debugAllowed } from './debug';
+import { registerServiceWorker, type UpdateSource } from './pwa';
 import { openStore } from './settings';
 import { idbStore } from './settings-idb';
 import { uiStrings } from './ui-strings';
@@ -40,6 +41,24 @@ const scaling = coarse.matches
 const exposeHooks = import.meta.env.DEV || import.meta.env.VITE_E2E_HOOKS === '1';
 const warn = (message: string) => console.warn(`[settings] ${message}`);
 
+/**
+ * The offline copy (ADR-0010, revision M4-4): built games only, the dev server has no service
+ * worker. Without one (or if it fails to register) the game still runs from the network.
+ */
+const updates: Promise<UpdateSource | undefined> = import.meta.env.PROD
+  ? registerServiceWorker(`${import.meta.env.BASE_URL}sw.js`, window).catch((error: unknown) => {
+      console.warn(`[pwa] the service worker was not registered: ${String(error)}`);
+      return undefined;
+    })
+  : Promise.resolve(undefined);
+// The game does not wait for the registration: the notice follows it once it is there.
+const update: UpdateSource | undefined = import.meta.env.PROD
+  ? {
+      onReady: (listener) => void updates.then((u) => u?.onReady(listener)),
+      apply: () => void updates.then((u) => u?.apply()),
+    }
+  : undefined;
+
 openStore({
   ...(typeof indexedDB === 'undefined' ? {} : { idb: idbStore }),
   localStorage: () => window.localStorage,
@@ -47,6 +66,7 @@ openStore({
 })
   .then((store) =>
     bootGame({
+      ...(update === undefined ? {} : { update }),
       parent: stage,
       packUrl: `${import.meta.env.BASE_URL}${import.meta.env.VITE_PACK_PATH}`,
       fetch: (url) => window.fetch(url),

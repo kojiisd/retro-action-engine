@@ -113,10 +113,10 @@ CloudFront に付ける ACM 証明書は us-east-1 に置く必要がある。
   - ロール ARN があって他が欠けている場合は失敗させる。リージョンも明示的に渡し、既定値に頼らない。
 - `permissions`: preview は `id-token: write, contents: read, pull-requests: write`、deploy は `id-token: write, contents: read`。
 - キャッシュヘッダ（`.github/scripts/sync-site.sh`）:
-  - Vite のハッシュ付きファイル（一覧の `assets/` と、各ゲームの `play/<slug>/assets/`）は `Cache-Control: public, max-age=31536000, immutable`。それ以外（`index.html`、一覧の画像、将来の `sw.js` やパックデータ）は `no-cache`。
+  - Vite のハッシュ付きファイル（一覧の `assets/` と、各ゲームの `play/<slug>/assets/`）は `Cache-Control: public, max-age=31536000, immutable`。それ以外（`index.html`、一覧の画像、`sw.js`、`manifest.json`、パックデータ）は `no-cache`。
   - 新しいアセットを先に上げ、HTML を差し替えてから古いアセットを消す。
 - Environment `production` の Deployment branches を `main` に限定する（必須）。PR のワークフローは PR ブランチ側の YAML で動くため、制限が無いと PR が `environment: production` を指定して本番ロールの `sub` を得られてしまう。
-- Vite の `base` と vite-plugin-pwa のスコープがプレフィックスに追従することは、M4 の smoke で確認する。
+- Vite の `base` と Service Worker のスコープがプレフィックスに追従することは、M4-4 の e2e（`apps/player/e2e/pwa.e2e.ts`）で確認する。Service Worker は自前で、vite-plugin-pwa は使わない（ADR-0010 の 2026-12-29 の改訂）。
 
 ### パス設計（サイトの構成）
 

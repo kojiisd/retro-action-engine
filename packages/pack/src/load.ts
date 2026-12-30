@@ -872,6 +872,13 @@ export async function loadPack(
       }
     }
   }
+  // ---- the installed game's icons (ADR-0010, revision M4-4) ----
+  if (manifest.app !== undefined) {
+    for (const [key, relative] of Object.entries(manifest.app.icons)) {
+      const p = resolve('pack.json', relative, ['app', 'icons', key]);
+      if (p !== undefined) usedImages.add(p);
+    }
+  }
   // ---- credits (docs/pack-spec.md 11) ----
   if (credits !== undefined && files.credits !== undefined) {
     const creditsFile = files.credits;

@@ -51,5 +51,16 @@
     "code": "MIT",
     "assets": "CC0-1.0 (except ui/font.png: M+ FONT LICENSE, see credits.json)"
   },
-  "credits": "credits.json"
+  "credits": "credits.json",
+  "app": {
+    "name": "2D Retro Sample",
+    "shortName": "2D Retro",
+    "themeColor": "#000000",
+    "backgroundColor": "#000000",
+    "icons": {
+      "192": "icons/icon-192.png",
+      "512": "icons/icon-512.png",
+      "apple": "icons/apple-touch-icon.png"
+    }
+  }
 }

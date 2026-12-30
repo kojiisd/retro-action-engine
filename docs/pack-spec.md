@@ -68,6 +68,7 @@ pack-root/
 | `saveCompat` | semver range | ○ | この版が読み込めるセーブの `packVersion` の範囲 |
 | `licenses.code` / `licenses.assets` | SPDX | ○ | パック自体のライセンス |
 | `credits` | path | ○ | `credits.json` |
+| `app` | object | | ホーム画面に追加したときのゲーム（M4-4、ADR-0010 の改訂）。`name`（ホーム画面とアプリの名前）、`shortName`（12 文字まで。アイコンの下に出す短い名前）、`themeColor` と `backgroundColor`（`#rrggbb`）、`icons`（`"192"`、`"512"`、`"apple"` に PNG のパス。大きさは 192×192、512×512、180×180 で、ビルドが確かめる）。アイコンも `credits.json` に書く。無いパックは manifest を作らない（Service Worker は作る） |
 
 ```json
 {
@@ -103,11 +104,22 @@ pack-root/
   },
   "saveCompat": ">=0.1.0 <0.2.0",
   "licenses": { "code": "MIT", "assets": "CC0-1.0" },
-  "credits": "credits.json"
+  "credits": "credits.json",
+  "app": {
+    "name": "2D Retro Sample",
+    "shortName": "2D Retro",
+    "themeColor": "#000000",
+    "backgroundColor": "#000000",
+    "icons": {
+      "192": "icons/icon-192.png",
+      "512": "icons/icon-512.png",
+      "apple": "icons/apple-touch-icon.png"
+    }
+  }
 }
 ```
 
-パス（`files.*`、`credits`、タイルセットとアトラスの `image`、マップの `tilesets[].source`）は、それを書いたファイルからの相対パス。`..` でパックのルートの外に出るもの、絶対パス、URL は読み込み時にエラーにする。
+パス（`files.*`、`credits`、`app.icons`、タイルセットとアトラスの `image`、マップの `tilesets[].source`）は、それを書いたファイルからの相対パス。`..` でパックのルートの外に出るもの、絶対パス、URL は読み込み時にエラーにする。
 
 プレイ領域は 320×160 px（20×10 タイル）。`display.height` がタイルサイズの倍数でなくても、プレイ領域をタイルの倍数に合わせることで screenFlip の端数問題を避けられる。
 
